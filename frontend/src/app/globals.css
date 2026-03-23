@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --foreground-rgb: 255, 255, 255;
+  --background-start-rgb: 2, 6, 23;
+  --background-end-rgb: 15, 23, 42;
+}
+
+body {
+  color: rgb(var(--foreground-rgb));
+  background: linear-gradient(to bottom,
+      rgb(var(--background-start-rgb)),
+      rgb(var(--background-end-rgb)));
+  min-height: 100vh;
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black py-2.5 px-6 rounded-xl transition-all duration-300 shadow-[0_0_20px_rgba(16, 185, 129, 0.2)] hover:shadow-[0_0_25px_rgba(16, 185, 129, 0.4)] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 uppercase tracking-wider text-sm;
+  }
+
+  .card {
+    @apply bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl;
+  }
+}

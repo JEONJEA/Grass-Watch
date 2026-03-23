@@ -1,0 +1,75 @@
+# =================================================================
+# 1. OS / IDE (운영체제 및 개발 도구)
+# =================================================================
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+*.bak
+
+# JetBrains (IntelliJ, WebStorm 등)
+.idea/
+*.iws
+*.iml
+*.ipr
+
+# VS Code
+.vscode/
+.history/
+
+# =================================================================
+# 2. Backend (Java / Gradle)
+# =================================================================
+/backend/.gradle/
+/backend/build/
+/backend/out/
+
+# Gradle 래퍼 (팀 프로젝트라면 공유하는 것이 원칙이나, 필요 시 제외)
+/backend/gradle/wrapper/gradle-wrapper.jar
+
+# 로그 파일
+/backend/*.log
+/backend/build_log.txt
+/backend/debug_log.txt
+/backend/server_log.txt
+
+# =================================================================
+# 3. Frontend (Node.js / Next.js)
+# =================================================================
+/frontend/node_modules/
+/frontend/.next/
+/frontend/out/
+/frontend/.cache/
+/frontend/build/
+
+# Next.js 환경 설정
+/frontend/.env*.local
+
+# =================================================================
+# 4. Database (MySQL Local Data)
+# =================================================================
+# 데이터베이스 실제 데이터는 용량이 크고 보안상 절대 올리면 안 됨
+/mysql-data/
+/mysql-test-data/
+
+# MySQL 시스템 파일 및 로그
+*.ibd
+ibdata*
+ib_logfile*
+undo_*
+binlog.*
+mysql.sock
+auto.cnf
+
+# =================================================================
+# 5. Environment & Secrets (환경 변수 및 보안)
+# =================================================================
+.env
+.env.local
+.env.production
+.env.*.local
+
+*.key
+*.pem
+*.crt
+secrets.json
