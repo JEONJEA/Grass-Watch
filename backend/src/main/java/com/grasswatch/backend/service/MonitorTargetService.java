@@ -4,6 +4,7 @@ import com.grasswatch.backend.client.ExternalApiClient;
 import com.grasswatch.backend.domain.MonitorTarget;
 import com.grasswatch.backend.domain.User;
 import com.grasswatch.backend.dto.MonitorTargetDto;
+import com.grasswatch.backend.dto.SolvedGrassData;
 import com.grasswatch.backend.repository.MonitorTargetRepository;
 import com.grasswatch.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -79,7 +80,9 @@ public class MonitorTargetService {
                                     .name(target.getName())
                                     .githubId(target.getGithubId())
                                     .solvedId(target.getSolvedId())
-                                    .planted(tuple.getT1() || tuple.getT2()) // 둘 중 하나라도 심었으면 true
+                                    .githubPlanted(tuple.getT1())
+                                    .solvedPlanted(tuple.getT2())
+                                    .planted(tuple.getT1() || tuple.getT2()) // 하위호환
                                     .build());
                 })
                 .collectList();
@@ -96,7 +99,6 @@ public class MonitorTargetService {
             Long numericId = Long.parseLong(idOrHandle);
             target = monitorTargetRepository.findById(numericId).orElse(null);
         } catch (NumberFormatException ignored) {
-            // idOrHandle is not a long, treat as githubId
         }
 
         if (target == null) {
@@ -110,13 +112,19 @@ public class MonitorTargetService {
                 externalApiClient.getSolvedAcUserInfo(finalTarget.getSolvedId())
                         .defaultIfEmpty(Collections.emptyMap()) : Mono.just(Collections.emptyMap());
 
-        return solvedAcInfoMono.map(solvedAcInfo -> MonitorTargetDto.DetailResponse.builder()
-                .id(finalTarget.getId())
-                .name(finalTarget.getName())
-                .githubId(finalTarget.getGithubId())
-                .solvedId(finalTarget.getSolvedId())
-                .solvedAcInfo(solvedAcInfo)
-                .build());
+        Mono<List<SolvedGrassData>> solvedGrassMono = (finalTarget.getSolvedId() != null && !finalTarget.getSolvedId().isEmpty()) ?
+                externalApiClient.fetchSolvedGrass(finalTarget.getSolvedId())
+                        .defaultIfEmpty(Collections.emptyList()) : Mono.just(Collections.emptyList());
+
+        return Mono.zip(solvedAcInfoMono, solvedGrassMono)
+                .map(tuple -> MonitorTargetDto.DetailResponse.builder()
+                        .id(finalTarget.getId())
+                        .name(finalTarget.getName())
+                        .githubId(finalTarget.getGithubId())
+                        .solvedId(finalTarget.getSolvedId())
+                        .solvedAcInfo(tuple.getT1())
+                        .solvedGrass(tuple.getT2())
+                        .build());
     }
 
     @Transactional

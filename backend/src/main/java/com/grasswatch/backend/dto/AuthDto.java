@@ -11,7 +11,7 @@ public class AuthDto {
     @Builder
     @AllArgsConstructor
     @NoArgsConstructor
-    public static class LoginRequest {
+    public static class LoginRequest { // 로그인DTO
         private String email;
         private String password;
     }
@@ -21,7 +21,7 @@ public class AuthDto {
     @Builder
     @AllArgsConstructor
     @NoArgsConstructor
-    public static class SignupRequest {
+    public static class SignupRequest { // 회원가입DTO
         private String email;
         private String password;
     }
