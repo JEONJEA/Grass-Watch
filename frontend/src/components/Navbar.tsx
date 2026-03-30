@@ -29,41 +29,42 @@ export default function Navbar() {
     };
 
     return (
-        <nav className="bg-slate-950/80 backdrop-blur-2xl border-b border-white/5 sticky top-0 z-50">
+        <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex justify-between h-20 items-center">
-                    <Link href="/" className="flex items-center space-x-3 group relative">
-                        <div className="absolute -inset-2 bg-emerald-500/20 rounded-xl blur-lg opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                        <div className="relative bg-emerald-500/10 p-2.5 rounded-xl group-hover:bg-emerald-500/20 transition-all border border-emerald-500/10 group-hover:border-emerald-500/30">
-                            <Leaf className="h-6 w-6 text-emerald-400 group-hover:rotate-12 transition-transform" />
+                <div className="flex justify-between h-16 items-center">
+                    <Link href="/" className="flex items-center space-x-3 group">
+                        <div className="bg-green-50 p-2 rounded-xl">
+                            <Leaf className="h-6 w-6 text-green-600" />
                         </div>
-                        <span className="relative text-2xl font-black tracking-tighter text-white">
-                            GRASS<span className="text-emerald-500">WATCH</span>
+                        <span className="text-xl font-extrabold tracking-tighter text-gray-900">
+                            Grass<span className="text-green-600">Watch</span>
                         </span>
                     </Link>
 
-                    <div className="flex items-center space-x-4 md:space-x-8">
+                    <div className="flex items-center space-x-4">
                         {isAuth ? (
                             <>
-                                <div className="hidden md:flex items-center space-x-3 bg-white/5 px-4 py-2 rounded-2xl border border-white/5 group hover:border-white/10 transition-colors">
-                                    <div className="bg-slate-800 p-1.5 rounded-lg group-hover:bg-slate-700 transition-colors">
-                                        <User className="h-3.5 w-3.5 text-slate-400" />
-                                    </div>
-                                    <span className="text-xs font-bold text-slate-400 group-hover:text-slate-200 transition-colors">{userEmail || 'Active'}</span>
+                                <div className="hidden md:flex items-center space-x-2 bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
+                                    <User className="h-4 w-4 text-gray-400" />
+                                    <span className="text-xs font-semibold text-gray-500">{userEmail || 'Active'}</span>
                                 </div>
 
                                 <button
                                     onClick={handleLogout}
-                                    className="flex items-center space-x-2 text-slate-500 hover:text-red-400 transition-all font-black text-[10px] tracking-widest uppercase group"
+                                    className="flex items-center space-x-2 text-gray-400 hover:text-red-500 transition-colors text-sm font-semibold group"
                                 >
-                                    <div className="bg-white/5 p-2 rounded-xl group-hover:bg-red-400/10 transition-colors">
+                                    <div className="p-2 rounded-lg group-hover:bg-red-50 transition-colors">
                                         <LogOut className="h-4 w-4" />
                                     </div>
                                     <span className="hidden sm:inline">Logout</span>
                                 </button>
                             </>
                         ) : (
-                            <Link href="/login" className="px-6 py-2.5 bg-emerald-500 text-slate-950 font-black text-xs tracking-widest uppercase rounded-xl hover:bg-emerald-400 hover:scale-105 active:scale-95 transition-all shadow-lg shadow-emerald-500/20">
+                            <Link
+                                href="/login"
+                                className="px-5 py-2 text-white font-bold text-sm rounded-full hover:opacity-90 transition-all"
+                                style={{ background: 'linear-gradient(135deg, #006a2d 0%, #059669 100%)' }}
+                            >
                                 Get Started
                             </Link>
                         )}

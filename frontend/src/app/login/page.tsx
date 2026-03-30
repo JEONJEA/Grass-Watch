@@ -34,70 +34,90 @@ export default function LoginPage() {
 
     return (
         <div className="flex flex-col items-center justify-center min-h-[70vh]">
-            <div className="card w-full max-w-md">
+            <div className="w-full max-w-md">
+                {/* Brand */}
                 <div className="flex flex-col items-center mb-8">
-                    <div className="bg-primary/10 p-3 rounded-full mb-4">
-                        <Leaf className="h-10 w-10 text-primary" />
+                    <div className="w-14 h-14 rounded-xl flex items-center justify-center mb-4 bg-green-100">
+                        <Leaf className="h-7 w-7 text-green-700" />
                     </div>
-                    <h1 className="text-2xl font-bold text-white">Welcome Back</h1>
-                    <p className="text-slate-400">Sign in to your grass_watch account</p>
+                    <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">Grass Watch</h1>
                 </div>
 
-                {error && (
-                    <div className="bg-red-500/10 border border-red-500 text-red-500 text-sm p-3 rounded mb-6">
-                        {error}
-                    </div>
-                )}
-
-                <form onSubmit={handleLogin} className="space-y-6">
-                    <div>
-                        <label className="block text-sm font-medium text-slate-300 mb-1">Email Address</label>
-                        <div className="relative">
-                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />
-                            <input
-                                type="email"
-                                required
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                className="w-full bg-background border border-slate-700 rounded-lg py-2.5 pl-10 pr-3 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
-                                placeholder="you@example.com"
-                            />
+                {/* Card */}
+                <div className="card p-8">
+                    {/* Tab Switcher */}
+                    <div className="flex p-1 bg-gray-100 rounded-lg mb-7">
+                        <div className="flex-1 py-2 text-sm font-bold rounded-md bg-white text-green-700 text-center shadow-sm">
+                            Sign In
                         </div>
+                        <Link href="/signup" className="flex-1 py-2 text-sm font-medium rounded-md text-gray-500 hover:text-gray-700 transition-colors text-center">
+                            Sign Up
+                        </Link>
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-slate-300 mb-1">Password</label>
-                        <div className="relative">
-                            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />
-                            <input
-                                type="password"
-                                required
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                className="w-full bg-background border border-slate-700 rounded-lg py-2.5 pl-10 pr-3 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
-                                placeholder="••••••••"
-                            />
+                    {error && (
+                        <div className="bg-red-50 border border-red-200 text-red-600 text-sm p-3 rounded-lg mb-5">
+                            {error}
                         </div>
-                    </div>
+                    )}
 
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full btn-primary py-3 flex justify-center items-center space-x-2"
-                    >
-                        {loading ? (
-                            <Loader2 className="h-5 w-5 animate-spin" />
-                        ) : (
-                            <span>Sign In</span>
-                        )}
-                    </button>
-                </form>
+                    <form onSubmit={handleLogin} className="space-y-5">
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 ml-1" htmlFor="login-email">
+                                Email Address
+                            </label>
+                            <div className="relative">
+                                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                                <input
+                                    id="login-email"
+                                    type="email"
+                                    required
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    className="w-full pl-11 pr-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-green-200 text-gray-900 placeholder:text-gray-400 font-medium"
+                                    placeholder="name@example.com"
+                                />
+                            </div>
+                        </div>
 
-                <div className="mt-8 text-center text-sm text-slate-400">
-                    Don't have an account?{' '}
-                    <Link href="/signup" className="text-primary hover:underline font-bold">
-                        Create one
-                    </Link>
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 ml-1" htmlFor="login-password">
+                                Password
+                            </label>
+                            <div className="relative">
+                                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                                <input
+                                    id="login-password"
+                                    type="password"
+                                    required
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    className="w-full pl-11 pr-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-green-200 text-gray-900 placeholder:text-gray-400 font-medium"
+                                    placeholder="••••••••"
+                                />
+                            </div>
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            className="w-full text-white py-3.5 rounded-full font-bold text-base tracking-tight hover:opacity-90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 mt-2"
+                            style={{ background: 'linear-gradient(135deg, #006a2d 0%, #059669 100%)' }}
+                        >
+                            {loading ? (
+                                <Loader2 className="h-5 w-5 animate-spin" />
+                            ) : (
+                                <>Initialize Session</>
+                            )}
+                        </button>
+                    </form>
+
+                    <p className="text-center mt-6 text-sm text-gray-400 font-medium">
+                        Don&apos;t have an account?{' '}
+                        <Link href="/signup" className="text-green-700 hover:underline font-bold">
+                            Create one
+                        </Link>
+                    </p>
                 </div>
             </div>
         </div>

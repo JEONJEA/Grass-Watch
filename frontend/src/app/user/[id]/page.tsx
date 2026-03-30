@@ -1,30 +1,26 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import {
     Github,
-    Code2,
     ArrowLeft,
-    Loader2,
     Trophy,
     Flame,
     Activity,
-    CheckCircle2,
-    BarChart3,
     Star,
     Award,
-    Hash,
     Zap,
-    Target
+    CheckCircle2,
+    TrendingUp,
+    Code2
 } from 'lucide-react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import api from '@/lib/api';
 import { Skeleton } from '@/components/Skeleton';
 import { toast } from 'sonner';
 import GrassCalendar from '@/components/GrassCalendar';
-import SolvedBadge from '@/components/SolvedBadge';
+import SolvedGrassCalendar from '@/components/SolvedGrassCalendar';
 
 interface SolvedAcInfo {
     handle: string;
@@ -39,12 +35,18 @@ interface SolvedAcInfo {
     rank: number;
 }
 
+interface SolvedGrassData {
+    date: string;
+    count: number;
+}
+
 interface TargetDetail {
     id: number;
     name: string;
     githubId: string;
     solvedId: string;
     solvedAcInfo: SolvedAcInfo;
+    solvedGrass: SolvedGrassData[];
 }
 
 export default function UserDetailPage() {
@@ -61,11 +63,9 @@ export default function UserDetailPage() {
         try {
             setLoading(true);
             const res = await api.get(`/targets/${id}/detail`);
-            console.log('User Detail Response:', res.data);
             setTarget(res.data);
             setError('');
         } catch (err: any) {
-            console.error('Error fetching detail:', err);
             setError(err.response?.data?.message || 'Failed to load user details.');
             toast.error('Failed to load user details');
         } finally {
@@ -87,28 +87,13 @@ export default function UserDetailPage() {
 
     if (loading) {
         return (
-            <div className="space-y-12 py-8 max-w-5xl mx-auto">
-                <div className="flex justify-between items-center">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-8 w-24 rounded-2xl" />
+            <div className="max-w-5xl mx-auto space-y-6 py-6">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-36 w-full rounded-xl" />
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-20 rounded-xl" />)}
                 </div>
-                <div className="flex flex-col lg:flex-row gap-10">
-                    <div className="flex items-center space-x-8 flex-1">
-                        <Skeleton className="h-24 w-24 rounded-[2rem]" />
-                        <div className="space-y-4 flex-1">
-                            <Skeleton className="h-12 w-1/2" />
-                            <div className="flex space-x-3">
-                                <Skeleton className="h-8 w-32 rounded-xl" />
-                                <Skeleton className="h-8 w-32 rounded-xl" />
-                            </div>
-                        </div>
-                    </div>
-                    <Skeleton className="h-24 w-64 rounded-3xl" />
-                </div>
-                <Skeleton className="h-[200px] w-full rounded-3xl" />
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    {[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-32 w-full rounded-3xl" />)}
-                </div>
+                <Skeleton className="h-56 w-full rounded-xl" />
             </div>
         );
     }
@@ -116,192 +101,132 @@ export default function UserDetailPage() {
     if (error || !target) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
-                <motion.div
-                    initial={{ scale: 0.9, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    className="bg-slate-900/50 p-10 rounded-[2.5rem] border-2 border-red-500/10 backdrop-blur-xl relative overflow-hidden"
-                >
-                    <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-red-500/50 to-transparent"></div>
-                    <Activity className="h-16 w-16 text-red-500/50 mx-auto mb-6" />
-                    <h2 className="text-3xl font-black text-white mb-2 tracking-tight">Access Denied</h2>
-                    <p className="text-slate-400 font-medium mb-8 max-w-sm mx-auto">{error || 'The user profile could not be reached.'}</p>
-                    <Link href="/" className="btn-primary inline-flex items-center">
-                        <ArrowLeft className="mr-2 h-5 w-5" />
-                        Back to Dashboard
+                <div className="card p-8 max-w-md w-full">
+                    <Activity className="h-12 w-12 text-red-500 mx-auto mb-4" />
+                    <h2 className="text-xl font-bold text-gray-900 mb-2">접근 불가</h2>
+                    <p className="text-gray-500 mb-6">{error || '프로필을 불러올 수 없습니다.'}</p>
+                    <Link href="/" className="btn-primary inline-flex items-center text-sm w-full justify-center">
+                        <ArrowLeft className="mr-2 h-4 w-4" />
+                        대시보드로 돌아가기
                     </Link>
-                </motion.div>
+                </div>
             </div>
         );
     }
 
+    const tier = target.solvedAcInfo?.tier || 0;
+    const tierName = getTierName(tier);
+
     return (
-        <div className="max-w-6xl mx-auto space-y-12 py-8 animate-in fade-in slide-in-from-bottom-4 duration-1000">
-            {/* Header Navigation */}
-            <div className="flex items-center justify-between">
-                <Link
-                    href="/"
-                    className="group flex items-center text-slate-500 hover:text-emerald-400 transition-all font-black text-[10px] tracking-[0.2em]"
-                >
-                    <div className="bg-slate-900 p-2 rounded-lg mr-4 group-hover:bg-emerald-500/10 transition-colors border border-white/5">
-                        <ArrowLeft className="h-4 w-4 group-hover:-translate-x-1 transition-transform" />
-                    </div>
-                    ESC / RETURN TO FIELD
-                </Link>
+        <div className="max-w-5xl mx-auto py-6 space-y-6">
+            {/* Back Navigation */}
+            <Link
+                href="/"
+                className="inline-flex items-center text-gray-400 hover:text-green-700 transition-colors text-sm font-medium"
+            >
+                <ArrowLeft className="h-4 w-4 mr-1.5" />
+                대시보드 목록으로
+            </Link>
 
-                <div className="flex items-center space-x-2 bg-slate-900/50 px-4 py-2 rounded-2xl border border-white/5 font-mono text-[10px] text-slate-500">
-                    <span className="text-emerald-500 font-bold uppercase">Target ID:</span> #{target.id.toString().padStart(4, '0')}
-                </div>
-            </div>
-
-            {/* Profile Hero Section */}
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-10">
-                <div className="flex items-center space-x-8">
-                    <div className="relative group">
-                        <div className="absolute -inset-1 bg-gradient-to-tr from-emerald-500 to-teal-400 rounded-[2.5rem] blur-lg opacity-40 group-hover:opacity-70 transition duration-1000"></div>
-                        <div className="relative bg-slate-950 p-8 rounded-[2.5rem] border border-white/10 shadow-2xl">
-                            <Github className="h-12 w-12 text-emerald-400" />
+            {/* ── PROFILE HEADER CARD ── */}
+            <div className="card p-6 sm:p-8">
+                <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
+                    {/* Tier Badge */}
+                    {target.solvedId && (
+                        <div className="bg-gray-50 p-3 rounded-2xl border border-gray-200 flex items-center justify-center shrink-0 w-20 h-20">
+                            <img
+                                src={`https://static.solved.ac/tier_small/${tier}.svg`}
+                                alt={tierName}
+                                style={{ width: 48, height: 48, objectFit: 'contain', display: 'block' }}
+                            />
                         </div>
-                    </div>
-                    <div>
-                        <h1 className="text-6xl md:text-7xl font-black text-white tracking-tighter mb-4 leading-none">
+                    )}
+
+                    {/* Name + Links */}
+                    <div className="flex-1 text-center sm:text-left">
+                        <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight mb-3">
                             {target.name}
                         </h1>
-                        <div className="flex flex-wrap gap-3">
-                            <a
-                                href={`https://github.com/${target.githubId}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center bg-slate-900 hover:bg-slate-800 border border-white/5 pl-2 pr-4 py-2 rounded-xl transition-all hover:scale-105 active:scale-95 group"
-                            >
-                                <span className="bg-emerald-500/20 text-emerald-400 text-[10px] font-black px-1.5 py-0.5 rounded-md mr-2.5 group-hover:bg-emerald-500/30">GH</span>
-                                <span className="text-white text-sm font-bold tracking-tight">{target.githubId}</span>
-                                <Activity className="h-3 w-3 ml-2 text-slate-600 group-hover:text-emerald-400 transition-colors" />
-                            </a>
+                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                            {target.githubId && (
+                                <a
+                                    href={`https://github.com/${target.githubId}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center bg-gray-50 hover:bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg text-sm transition-colors border border-gray-200"
+                                >
+                                    <Github className="h-4 w-4 mr-2 text-gray-400" />
+                                    {target.githubId}
+                                </a>
+                            )}
                             {target.solvedId && (
                                 <a
                                     href={`https://solved.ac/profile/${target.solvedId}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="flex items-center bg-slate-900 hover:bg-slate-800 border border-white/5 pl-2 pr-4 py-2 rounded-xl transition-all hover:scale-105 active:scale-95 group"
+                                    className="inline-flex items-center bg-gray-50 hover:bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg text-sm transition-colors border border-gray-200"
                                 >
-                                    <span className="bg-blue-500/20 text-blue-400 text-[10px] font-black px-1.5 py-0.5 rounded-md mr-2.5 group-hover:bg-blue-500/30">SV</span>
-                                    <span className="text-white text-sm font-bold tracking-tight">{target.solvedId}</span>
-                                    <Activity className="h-3 w-3 ml-2 text-slate-600 group-hover:text-blue-400 transition-colors" />
+                                    <Star className="h-4 w-4 mr-2 text-blue-500" />
+                                    {target.solvedId}
                                 </a>
                             )}
                         </div>
                     </div>
-                </div>
 
-                <div className="flex gap-4 self-start lg:self-end">
-                    <div className="bg-slate-900/40 border border-emerald-500/20 rounded-[2rem] px-8 py-5 flex items-center space-x-6 backdrop-blur-xl shadow-neon-emerald">
-                        <div className="relative">
-                            <div className="absolute inset-0 bg-emerald-500/20 blur-xl animate-pulse rounded-full"></div>
-                            <div className="relative bg-emerald-500/10 p-3 rounded-2xl border border-emerald-500/20">
-                                <Flame className="h-8 w-8 text-emerald-400" />
+                    {/* Quick Stats */}
+                    <div className="flex items-center gap-3 shrink-0">
+                        <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center min-w-[100px]">
+                            <div className="flex items-center justify-center gap-1 mb-1">
+                                <Flame className="h-3.5 w-3.5 text-orange-500" />
+                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Streak</span>
                             </div>
+                            <span className="text-2xl font-extrabold text-gray-900">{target.solvedAcInfo?.streak || 0}</span>
+                            <span className="text-xs text-gray-400 ml-0.5">d</span>
                         </div>
-                        <div>
-                            <p className="text-[10px] uppercase font-black text-slate-500 tracking-[0.2em] mb-1">Active Streak</p>
-                            <div className="flex items-end space-x-2">
-                                <span className="text-5xl font-black text-white leading-none">
-                                    {target.solvedAcInfo?.streak || 0}
-                                </span>
-                                <span className="text-emerald-500 text-xs font-black mb-1.5">DAYS</span>
+                        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-center min-w-[100px]">
+                            <div className="flex items-center justify-center gap-1 mb-1">
+                                <CheckCircle2 className="h-3.5 w-3.5 text-blue-500" />
+                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Solved</span>
                             </div>
+                            <span className="text-2xl font-extrabold text-gray-900">{target.solvedAcInfo?.solvedCount?.toLocaleString() || 0}</span>
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* Content Grid */}
-            <div className="grid grid-cols-1 gap-12">
-                {/* GitHub Calendar Section */}
-                <section className="space-y-8">
-                    <div className="flex items-center space-x-4">
-                        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-slate-800 to-transparent"></div>
-                        <h2 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.5em] whitespace-nowrap">Contribution History</h2>
-                        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-slate-800 to-transparent"></div>
-                    </div>
+            {/* ── STATS GRID ── */}
+            {target.solvedId && (
+                <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
+                    {[
+                        { label: 'Tier', value: tierName, icon: Trophy, color: 'text-green-600' },
+                        { label: 'Class', value: target.solvedAcInfo?.class ? `C${target.solvedAcInfo.class}` : '-', icon: Award, color: 'text-indigo-500' },
+                        { label: 'Rating', value: target.solvedAcInfo?.rating?.toLocaleString() || '0', icon: Zap, color: 'text-amber-500' },
+                        { label: 'Rank', value: target.solvedAcInfo?.rank ? `#${target.solvedAcInfo.rank.toLocaleString()}` : '-', icon: TrendingUp, color: 'text-sky-500' },
+                        { label: 'Max Streak', value: `${target.solvedAcInfo?.maxStreak || 0}d`, icon: Flame, color: 'text-orange-500' },
+                        { label: 'Contrib.', value: target.solvedAcInfo?.voteCount?.toLocaleString() || '0', icon: Activity, color: 'text-purple-500' },
+                    ].map((stat, i) => (
+                        <div key={i} className="card p-4 text-center">
+                            <div className="flex items-center justify-center mb-2">
+                                <stat.icon className={`h-4 w-4 ${stat.color}`} />
+                            </div>
+                            <p className="text-lg font-bold text-gray-900 truncate">{stat.value}</p>
+                            <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mt-0.5">{stat.label}</p>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {/* ── HEATMAPS ── */}
+            <div className="space-y-6">
+                {target.githubId && (
                     <GrassCalendar username={target.githubId} />
+                )}
 
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-                        {[
-                            { label: 'Global Rank', value: target.solvedAcInfo?.rank ? `#${target.solvedAcInfo.rank.toLocaleString()}` : 'N/A', icon: Trophy, color: 'text-emerald-400' },
-                            { label: 'Contribution', value: target.solvedAcInfo?.voteCount?.toLocaleString() || '0', icon: Activity, color: 'text-emerald-400' },
-                            { label: 'Rating', value: target.solvedAcInfo?.rating?.toLocaleString() || '0', icon: Zap, color: 'text-white' },
-                            { label: 'Solved Status', value: target.solvedAcInfo?.solvedCount ? `${target.solvedAcInfo.solvedCount} Problems` : '0 Problems', icon: Target, color: 'text-emerald-400' },
-                        ].map((info, i) => (
-                            <motion.div
-                                key={i}
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ delay: 0.1 * i }}
-                                className="bg-slate-950/40 p-6 rounded-[2rem] border border-white/5 flex flex-col justify-between h-36 group hover:border-emerald-500/20 transition-all"
-                            >
-                                <div className="flex justify-between items-start">
-                                    <p className="text-slate-500 text-[9px] font-black uppercase tracking-widest">{info.label}</p>
-                                    <div className="bg-slate-900 p-2 rounded-xl border border-white/5 group-hover:bg-slate-800">
-                                        <info.icon className="h-4 w-4 text-slate-600 group-hover:text-emerald-400 transition-colors" />
-                                    </div>
-                                </div>
-                                <p className={`text-xl font-black ${info.color} truncate`}>{info.value}</p>
-                            </motion.div>
-                        ))}
-                    </div>
-                </section>
-
-                {/* Solved.ac Section */}
-                {target.solvedId && (
-                    <motion.section
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.3 }}
-                        className="bg-slate-900/20 rounded-[3rem] border border-white/5 overflow-hidden relative shadow-2xl"
-                    >
-                        <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/10 blur-[120px] -mr-48 -mt-48 pointer-events-none"></div>
-
-                        <div className="bg-white/5 px-10 py-6 border-b border-white/5 flex items-center justify-between backdrop-blur-md">
-                            <h2 className="text-xl font-black text-white flex items-center tracking-tight">
-                                <Star className="mr-3 h-5 w-5 text-blue-400" />
-                                SOLVED.AC METRICS
-                            </h2>
-                            <div className="bg-blue-500/10 px-4 py-1.5 rounded-full border border-blue-500/20">
-                                <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Platform Verified</span>
-                            </div>
-                        </div>
-
-                        <div className="p-12 flex flex-col lg:flex-row items-center gap-16">
-                            <SolvedBadge
-                                handle={target.solvedId}
-                                tierName={getTierName(target.solvedAcInfo?.tier || 0)}
-                            />
-
-                            <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                {[
-                                    { label: 'Tier Status', value: getTierName(target.solvedAcInfo?.tier || 0), icon: Trophy, color: 'text-emerald-400', sub: 'Calculated Tier' },
-                                    { label: 'Current Class', value: target.solvedAcInfo?.class ? `Class ${target.solvedAcInfo.class}` : 'N/A', icon: Award, color: 'text-blue-400', sub: 'Mastery Level' },
-                                    { label: 'Global Ranking', value: target.solvedAcInfo?.rank ? `Rank #${target.solvedAcInfo.rank.toLocaleString()}` : 'N/A', icon: Hash, color: 'text-white', sub: 'World Wide' },
-                                    { label: 'Personal Best', value: `${target.solvedAcInfo?.maxStreak || 0} Days`, icon: Flame, color: 'text-orange-500', sub: 'Max Streak' },
-                                ].map((stat, i) => (
-                                    <div key={i} className="bg-slate-950/60 p-8 rounded-[2.5rem] border border-white/5 relative overflow-hidden group hover:border-blue-500/20 transition-all">
-                                        <div className="relative z-10">
-                                            <div className="flex justify-between items-start mb-8">
-                                                <p className="text-slate-500 text-[10px] font-black uppercase tracking-widest">{stat.label}</p>
-                                                <div className="bg-slate-900 p-2.5 rounded-2xl border border-white/5 group-hover:bg-slate-800 transition-colors">
-                                                    <stat.icon className="h-5 w-5 text-slate-400 group-hover:text-blue-400 transition-colors" />
-                                                </div>
-                                            </div>
-                                            <div className="flex flex-col">
-                                                <p className={`text-3xl font-black ${stat.color} mb-1 tracking-tight`}>{stat.value}</p>
-                                                <span className="text-[10px] font-bold text-slate-600 uppercase tracking-widest">{stat.sub}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </motion.section>
+                {target.solvedId && target.solvedGrass && target.solvedGrass.length > 0 && (
+                    <SolvedGrassCalendar
+                        grassData={target.solvedGrass}
+                        handle={target.solvedId}
+                    />
                 )}
             </div>
         </div>
