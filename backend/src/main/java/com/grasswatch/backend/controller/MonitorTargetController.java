@@ -37,6 +37,13 @@ public class MonitorTargetController {
                 .map(ResponseEntity::ok);
     }
 
+    // 모니터링 대상 정보 수정
+    @PutMapping("/{id}")
+    public Mono<ResponseEntity<Void>> updateTarget(@PathVariable Long id, @RequestBody MonitorTargetDto.Request request) {
+        return monitorTargetService.updateTarget(id, request)
+                .then(Mono.just(ResponseEntity.ok().build()));
+    }
+
     // 모니터링 대상에서 삭제
     @DeleteMapping("/{id}")
     public Mono<ResponseEntity<Void>> deleteTarget(@PathVariable Long id) {

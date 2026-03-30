@@ -65,7 +65,7 @@ export default function Navbar() {
                                 className="px-5 py-2 text-white font-bold text-sm rounded-full hover:opacity-90 transition-all"
                                 style={{ background: 'linear-gradient(135deg, #006a2d 0%, #059669 100%)' }}
                             >
-                                Get Started
+                                Logout
                             </Link>
                         )}
                     </div>

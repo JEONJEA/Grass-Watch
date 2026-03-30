@@ -1,6 +1,6 @@
 "use client";
 
-import { Github, Code2, Trash2, ExternalLink } from 'lucide-react';
+import { Github, Code2, Trash2, ExternalLink, Pencil } from 'lucide-react';
 import Link from 'next/link';
 
 interface MonitorCardProps {
@@ -12,9 +12,10 @@ interface MonitorCardProps {
     githubPlanted: boolean;
     solvedPlanted: boolean;
     onDelete: (id: number) => void;
+    onEdit: (target: { id: number; name: string; githubId?: string; solvedId?: string }) => void;
 }
 
-export default function MonitorCard({ id, name, githubId, solvedId, planted, githubPlanted, solvedPlanted, onDelete }: MonitorCardProps) {
+export default function MonitorCard({ id, name, githubId, solvedId, planted, githubPlanted, solvedPlanted, onDelete, onEdit }: MonitorCardProps) {
     return (
         <div
             className={`group relative bg-white rounded-xl border transition-all duration-200 hover:shadow-lg ${
@@ -44,15 +45,28 @@ export default function MonitorCard({ id, name, githubId, solvedId, planted, git
                         </div>
                     </Link>
 
-                    <button
-                        onClick={(e) => {
-                            e.preventDefault();
-                            onDelete(id);
-                        }}
-                        className="text-gray-300 hover:text-red-500 transition-colors p-1.5 hover:bg-red-50 rounded-lg"
-                    >
-                        <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center space-x-1">
+                        <button
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onEdit({ id, name, githubId, solvedId });
+                            }}
+                            className="text-gray-300 hover:text-blue-500 transition-colors p-1.5 hover:bg-blue-50 rounded-lg"
+                            title="수정"
+                        >
+                            <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onDelete(id);
+                            }}
+                            className="text-gray-300 hover:text-red-500 transition-colors p-1.5 hover:bg-red-50 rounded-lg"
+                            title="삭제"
+                        >
+                            <Trash2 className="h-4 w-4" />
+                        </button>
+                    </div>
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3">
@@ -91,3 +105,4 @@ export default function MonitorCard({ id, name, githubId, solvedId, planted, git
         </div>
     );
 }
+

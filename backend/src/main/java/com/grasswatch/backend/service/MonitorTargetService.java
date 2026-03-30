@@ -128,6 +128,42 @@ public class MonitorTargetService {
     }
 
     @Transactional
+    public Mono<Void> updateTarget(Long id, MonitorTargetDto.Request request) {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        String name = request.getName() != null ? request.getName().trim() : "";
+        String githubId = request.getGithubId() != null ? request.getGithubId().trim() : null;
+        String solvedId = request.getSolvedId() != null ? request.getSolvedId().trim() : null;
+
+        return Mono.fromCallable(() -> monitorTargetRepository.findById(id))
+                .flatMap(optionalTarget -> {
+                    MonitorTarget target = optionalTarget.orElseThrow(() -> new RuntimeException("대상을 찾을 수 없습니다."));
+                    if (!target.getOwner().getEmail().equals(email)) {
+                        return Mono.error(new RuntimeException("수정 권한이 없습니다."));
+                    }
+
+                    // 변경된 ID만 유효성 검증
+                    boolean githubChanged = githubId != null && !githubId.isEmpty()
+                            && !githubId.equals(target.getGithubId());
+                    boolean solvedChanged = solvedId != null && !solvedId.isEmpty()
+                            && !solvedId.equals(target.getSolvedId());
+
+                    Mono<Void> githubValidation = githubChanged
+                            ? externalApiClient.validateGithubId(githubId) : Mono.empty();
+                    Mono<Void> solvedValidation = solvedChanged
+                            ? externalApiClient.validateSolvedAcId(solvedId) : Mono.empty();
+
+                    return Mono.when(githubValidation, solvedValidation)
+                            .then(Mono.fromCallable(() -> {
+                                target.setName(name);
+                                target.setGithubId(githubId);
+                                target.setSolvedId(solvedId);
+                                return monitorTargetRepository.save(target);
+                            }))
+                            .then();
+                });
+    }
+
+    @Transactional
     public Mono<Void> deleteTarget(Long id) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return Mono.fromCallable(() -> monitorTargetRepository.findById(id))

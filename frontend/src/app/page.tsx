@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, Loader2 } from 'lucide-react';
 import api, { isAuthenticated } from '@/lib/api';
 import MonitorCard from '@/components/MonitorCard';
+import EditTargetModal from '@/components/EditTargetModal';
 import { Skeleton } from '@/components/Skeleton';
 import { toast } from 'sonner';
 
@@ -24,6 +25,7 @@ export default function Dashboard() {
     const [loading, setLoading] = useState(true);
     const [showAddForm, setShowAddForm] = useState(false);
     const [newTarget, setNewTarget] = useState({ name: '', githubId: '', solvedId: '' });
+    const [editTarget, setEditTarget] = useState<{ id: number; name: string; githubId?: string; solvedId?: string } | null>(null);
 
     useEffect(() => {
         if (!isAuthenticated()) {
@@ -192,9 +194,20 @@ export default function Dashboard() {
                             key={target.id}
                             {...target}
                             onDelete={handleDeleteTarget}
+                            onEdit={(t) => setEditTarget(t)}
                         />
                     ))}
                 </div>
+            )}
+
+            {/* Edit Modal */}
+            {editTarget && (
+                <EditTargetModal
+                    isOpen={!!editTarget}
+                    onClose={() => setEditTarget(null)}
+                    onSuccess={fetchTargets}
+                    target={editTarget}
+                />
             )}
         </div>
     );

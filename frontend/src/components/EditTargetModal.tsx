@@ -1,0 +1,162 @@
+"use client";
+
+import { useState, useEffect, useRef } from 'react';
+import { X, Pencil, Loader2 } from 'lucide-react';
+import api from '@/lib/api';
+import { toast } from 'sonner';
+
+interface EditTargetModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onSuccess: () => void;
+    target: {
+        id: number;
+        name: string;
+        githubId?: string;
+        solvedId?: string;
+    };
+}
+
+export default function EditTargetModal({ isOpen, onClose, onSuccess, target }: EditTargetModalProps) {
+    const [form, setForm] = useState({ name: '', githubId: '', solvedId: '' });
+    const [saving, setSaving] = useState(false);
+    const backdropRef = useRef<HTMLDivElement>(null);
+    const nameInputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        if (isOpen) {
+            setForm({
+                name: target.name || '',
+                githubId: target.githubId || '',
+                solvedId: target.solvedId || '',
+            });
+            // 모달 열릴 때 이름 필드에 포커스
+            setTimeout(() => nameInputRef.current?.focus(), 100);
+        }
+    }, [isOpen, target]);
+
+    // ESC 키로 닫기
+    useEffect(() => {
+        const handleEsc = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && isOpen) onClose();
+        };
+        window.addEventListener('keydown', handleEsc);
+        return () => window.removeEventListener('keydown', handleEsc);
+    }, [isOpen, onClose]);
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setSaving(true);
+
+        try {
+            await api.put(`/targets/${target.id}`, form);
+            toast.success('대상 정보가 수정되었습니다.');
+            onSuccess();
+            onClose();
+        } catch (err: any) {
+            toast.error(err.response?.data?.message || '수정에 실패했습니다.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleBackdropClick = (e: React.MouseEvent) => {
+        if (e.target === backdropRef.current) onClose();
+    };
+
+    if (!isOpen) return null;
+
+    return (
+        <div
+            ref={backdropRef}
+            onClick={handleBackdropClick}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm animate-fadeIn"
+        >
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden animate-slideUp">
+                {/* Header */}
+                <div className="flex items-center justify-between bg-green-50 px-6 py-4 border-b border-green-100">
+                    <div className="flex items-center space-x-2">
+                        <Pencil className="h-5 w-5 text-green-700" />
+                        <h2 className="text-lg font-bold text-gray-900">타겟 정보 수정</h2>
+                    </div>
+                    <button
+                        onClick={onClose}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                    >
+                        <X className="h-5 w-5" />
+                    </button>
+                </div>
+
+                {/* Form */}
+                <form onSubmit={handleSubmit} className="p-6 space-y-5">
+                    <div>
+                        <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">
+                            이름
+                        </label>
+                        <input
+                            ref={nameInputRef}
+                            type="text"
+                            required
+                            value={form.name}
+                            onChange={(e) => setForm({ ...form, name: e.target.value })}
+                            className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all placeholder:text-gray-400"
+                            placeholder="e.g. John Doe"
+                        />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">
+                                GitHub ID
+                            </label>
+                            <input
+                                type="text"
+                                value={form.githubId}
+                                onChange={(e) => setForm({ ...form, githubId: e.target.value })}
+                                className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all placeholder:text-gray-400"
+                                placeholder="github_id"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">
+                                Solved.ac ID
+                            </label>
+                            <input
+                                type="text"
+                                value={form.solvedId}
+                                onChange={(e) => setForm({ ...form, solvedId: e.target.value.trim() })}
+                                className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all placeholder:text-gray-400"
+                                placeholder="solved_id"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex space-x-3 pt-2">
+                        <button
+                            type="submit"
+                            disabled={saving}
+                            className="flex-1 btn-primary flex items-center justify-center space-x-2 disabled:opacity-60"
+                        >
+                            {saving ? (
+                                <>
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    <span>저장 중...</span>
+                                </>
+                            ) : (
+                                <span>저장하기</span>
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            disabled={saving}
+                            className="px-5 bg-gray-100 hover:bg-gray-200 text-gray-600 font-semibold rounded-full transition-colors disabled:opacity-60"
+                        >
+                            취소
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}
