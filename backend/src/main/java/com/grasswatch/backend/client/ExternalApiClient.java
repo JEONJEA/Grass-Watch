@@ -37,9 +37,10 @@ public class ExternalApiClient {
      */
     public Mono<Boolean> checkGithubGrass(String githubId) {
         String url = "https://api.github.com/users/" + githubId + "/events";
-        
+
         return webClient.get()
                 .uri(url)
+                .header("User-Agent", "GrassWatch-Backend")
                 .retrieve()
                 .bodyToMono(List.class)
                 .map(events -> {
@@ -48,7 +49,7 @@ public class ExternalApiClient {
                         Map<String, Object> event = (Map<String, Object>) obj;
                         String type = (String) event.get("type");
                         String createdAtStr = (String) event.get("created_at");
-                        
+
                         if (type.equals("PushEvent") || type.equals("CreateEvent") || type.equals("PullRequestEvent")) {
                             OffsetDateTime createdAt = OffsetDateTime.parse(createdAtStr);
                             if (createdAt.toLocalDate().isEqual(today)) {
@@ -84,11 +85,12 @@ public class ExternalApiClient {
         return webClient.get()
                 .uri(url)
                 .retrieve()
-                .onStatus(status -> status.is4xxClientError(), response -> 
-                    Mono.error(new RuntimeException("Solved.ac ID를 찾을 수 없습니다: " + solvedId))
-                )
-                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .doOnNext(data -> solvedUserInfoCache.put(key, new CacheEntry<>(data, System.currentTimeMillis() + CACHE_TTL_MS)))
+                .onStatus(status -> status.is4xxClientError(),
+                        response -> Mono.error(new RuntimeException("Solved.ac ID를 찾을 수 없습니다: " + solvedId)))
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
+                })
+                .doOnNext(data -> solvedUserInfoCache.put(key,
+                        new CacheEntry<>(data, System.currentTimeMillis() + CACHE_TTL_MS)))
                 .onErrorResume(e -> {
                     log.error("Solved.ac 유저 정보 조회 중 오류 발생 (ID: {}): {}", solvedId, e.getMessage());
                     return Mono.just(Collections.emptyMap());
@@ -116,10 +118,10 @@ public class ExternalApiClient {
         return webClient.get()
                 .uri(url)
                 .retrieve()
-                .onStatus(status -> status.is4xxClientError(), response ->
-                    Mono.error(new RuntimeException("Solved.ac 잔디 데이터를 가져올 수 없습니다: " + solvedId))
-                )
-                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .onStatus(status -> status.is4xxClientError(),
+                        response -> Mono.error(new RuntimeException("Solved.ac 잔디 데이터를 가져올 수 없습니다: " + solvedId)))
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
+                })
                 .map(responseMap -> {
                     List<SolvedGrassData> result = new ArrayList<>();
                     Object grassObj = responseMap.get("grass");
@@ -144,7 +146,8 @@ public class ExternalApiClient {
                     }
                     return result;
                 })
-                .doOnNext(data -> solvedGrassCache.put(key, new CacheEntry<>(data, System.currentTimeMillis() + CACHE_TTL_MS)))
+                .doOnNext(data -> solvedGrassCache.put(key,
+                        new CacheEntry<>(data, System.currentTimeMillis() + CACHE_TTL_MS)))
                 .onErrorResume(e -> {
                     log.error("Solved.ac 잔디 데이터 조회 중 오류 발생 (ID: {}): {}", solvedId, e.getMessage());
                     return Mono.just(Collections.emptyList());
@@ -172,10 +175,12 @@ public class ExternalApiClient {
         String url = "https://api.github.com/users/" + githubId;
         return webClient.get()
                 .uri(url)
+                .header("User-Agent", "GrassWatch-Backend")
                 .retrieve()
-                .onStatus(status -> status.is4xxClientError(), response -> 
-                    Mono.error(new RuntimeException("존재하지 않는 GitHub ID입니다: " + githubId))
-                )
+                .onStatus(status -> status.value() == 404,
+                        response -> Mono.error(new RuntimeException("존재하지 않는 GitHub ID입니다: " + githubId)))
+                .onStatus(status -> status.is4xxClientError(),
+                        response -> Mono.empty()) // 403 Rate Limit 등은 검증 스킵
                 .bodyToMono(Void.class);
     }
 
@@ -187,9 +192,8 @@ public class ExternalApiClient {
         return webClient.get()
                 .uri(url)
                 .retrieve()
-                .onStatus(status -> status.is4xxClientError(), response -> 
-                    Mono.error(new RuntimeException("존재하지 않는 Solved.ac ID입니다: " + solvedId))
-                )
+                .onStatus(status -> status.is4xxClientError(),
+                        response -> Mono.error(new RuntimeException("존재하지 않는 Solved.ac ID입니다: " + solvedId)))
                 .bodyToMono(Void.class);
     }
 }
