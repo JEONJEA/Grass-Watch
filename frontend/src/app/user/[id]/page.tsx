@@ -174,23 +174,25 @@ export default function UserDetailPage() {
                     </div>
 
                     {/* Quick Stats */}
-                    <div className="flex items-center gap-3 shrink-0">
-                        <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center min-w-[100px]">
-                            <div className="flex items-center justify-center gap-1 mb-1">
-                                <Flame className="h-3.5 w-3.5 text-orange-500" />
-                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Streak</span>
+                    {target.solvedId && (
+                        <div className="flex items-center gap-3 shrink-0">
+                            <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center min-w-[100px]">
+                                <div className="flex items-center justify-center gap-1 mb-1">
+                                    <Flame className="h-3.5 w-3.5 text-orange-500" />
+                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Streak</span>
+                                </div>
+                                <span className="text-2xl font-extrabold text-gray-900">{target.solvedAcInfo?.streak || 0}</span>
+                                <span className="text-xs text-gray-400 ml-0.5">d</span>
                             </div>
-                            <span className="text-2xl font-extrabold text-gray-900">{target.solvedAcInfo?.streak || 0}</span>
-                            <span className="text-xs text-gray-400 ml-0.5">d</span>
-                        </div>
-                        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-center min-w-[100px]">
-                            <div className="flex items-center justify-center gap-1 mb-1">
-                                <CheckCircle2 className="h-3.5 w-3.5 text-blue-500" />
-                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Solved</span>
+                            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-center min-w-[100px]">
+                                <div className="flex items-center justify-center gap-1 mb-1">
+                                    <CheckCircle2 className="h-3.5 w-3.5 text-blue-500" />
+                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Solved</span>
+                                </div>
+                                <span className="text-2xl font-extrabold text-gray-900">{target.solvedAcInfo?.solvedCount?.toLocaleString() || 0}</span>
                             </div>
-                            <span className="text-2xl font-extrabold text-gray-900">{target.solvedAcInfo?.solvedCount?.toLocaleString() || 0}</span>
                         </div>
-                    </div>
+                    )}
                 </div>
             </div>
 

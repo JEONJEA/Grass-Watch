@@ -32,24 +32,32 @@ public class MonitorTargetService {
     public Mono<Void> addTarget(MonitorTargetDto.Request request) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         String name = request.getName() != null ? request.getName().trim() : "";
-        String githubId = request.getGithubId() != null ? request.getGithubId().trim() : null;
-        String solvedId = request.getSolvedId() != null ? request.getSolvedId().trim() : null;
+        String githubId = normalizeId(request.getGithubId());
+        String solvedId = normalizeId(request.getSolvedId());
+
+        // 최소 하나의 ID는 필수
+        if (githubId == null && solvedId == null) {
+            return Mono.error(new IllegalArgumentException("GitHub ID 또는 Solved.ac ID 중 하나는 반드시 입력해야 합니다."));
+        }
 
         return Mono.justOrEmpty(userRepository.findByEmail(email))
                 .switchIfEmpty(Mono.error(new RuntimeException("사용자를 찾을 수 없습니다.")))
                 .flatMap(user -> {
-                    Mono<Void> githubValidation = (githubId != null && !githubId.isEmpty()) ?
+                    Mono<Void> githubValidation = (githubId != null) ?
                             externalApiClient.validateGithubId(githubId) : Mono.empty();
 
-                    Mono<Void> solvedValidation = (solvedId != null && !solvedId.isEmpty()) ?
+                    Mono<Void> solvedValidation = (solvedId != null) ?
                             externalApiClient.validateSolvedAcId(solvedId) : Mono.empty();
+
+                    final String finalGithubId = githubId;
+                    final String finalSolvedId = solvedId;
 
                     return Mono.when(githubValidation, solvedValidation)
                             .then(Mono.fromCallable(() -> {
                                 MonitorTarget target = MonitorTarget.builder()
                                         .name(name)
-                                        .githubId(githubId)
-                                        .solvedId(solvedId)
+                                        .githubId(finalGithubId)
+                                        .solvedId(finalSolvedId)
                                         .owner(user)
                                         .build();
                                 return monitorTargetRepository.save(target);
@@ -64,10 +72,10 @@ public class MonitorTargetService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
 
-        List<MonitorTarget> targets = monitorTargetRepository.findAllByOwner(user);
+        List<MonitorTarget> targets = monitorTargetRepository.findAllByOwnerOrderByIdAsc(user);
 
         return Flux.fromIterable(targets)
-                .flatMap(target -> {
+                .flatMapSequential(target -> {
                     Mono<Boolean> githubPlanted = target.getGithubId() != null ? 
                             externalApiClient.checkGithubGrass(target.getGithubId()) : Mono.just(false);
                     
@@ -131,8 +139,13 @@ public class MonitorTargetService {
     public Mono<Void> updateTarget(Long id, MonitorTargetDto.Request request) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         String name = request.getName() != null ? request.getName().trim() : "";
-        String githubId = request.getGithubId() != null ? request.getGithubId().trim() : null;
-        String solvedId = request.getSolvedId() != null ? request.getSolvedId().trim() : null;
+        String githubId = normalizeId(request.getGithubId());
+        String solvedId = normalizeId(request.getSolvedId());
+
+        // 최소 하나의 ID는 필수
+        if (githubId == null && solvedId == null) {
+            return Mono.error(new IllegalArgumentException("GitHub ID 또는 Solved.ac ID 중 하나는 반드시 입력해야 합니다."));
+        }
 
         return Mono.fromCallable(() -> monitorTargetRepository.findById(id))
                 .flatMap(optionalTarget -> {
@@ -142,9 +155,9 @@ public class MonitorTargetService {
                     }
 
                     // 변경된 ID만 유효성 검증
-                    boolean githubChanged = githubId != null && !githubId.isEmpty()
+                    boolean githubChanged = githubId != null
                             && !githubId.equals(target.getGithubId());
-                    boolean solvedChanged = solvedId != null && !solvedId.isEmpty()
+                    boolean solvedChanged = solvedId != null
                             && !solvedId.equals(target.getSolvedId());
 
                     Mono<Void> githubValidation = githubChanged
@@ -152,11 +165,14 @@ public class MonitorTargetService {
                     Mono<Void> solvedValidation = solvedChanged
                             ? externalApiClient.validateSolvedAcId(solvedId) : Mono.empty();
 
+                    final String finalGithubId = githubId;
+                    final String finalSolvedId = solvedId;
+
                     return Mono.when(githubValidation, solvedValidation)
                             .then(Mono.fromCallable(() -> {
                                 target.setName(name);
-                                target.setGithubId(githubId);
-                                target.setSolvedId(solvedId);
+                                target.setGithubId(finalGithubId);
+                                target.setSolvedId(finalSolvedId);
                                 return monitorTargetRepository.save(target);
                             }))
                             .then();
@@ -175,5 +191,14 @@ public class MonitorTargetService {
                     monitorTargetRepository.delete(target);
                     return Mono.empty();
                 }).then();
+    }
+
+    /**
+     * 빈 문자열을 null로 정규화합니다.
+     */
+    private String normalizeId(String id) {
+        if (id == null) return null;
+        String trimmed = id.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

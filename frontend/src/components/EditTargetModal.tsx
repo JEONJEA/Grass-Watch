@@ -46,6 +46,12 @@ export default function EditTargetModal({ isOpen, onClose, onSuccess, target }: 
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+
+        if (!form.githubId.trim() && !form.solvedId.trim()) {
+            toast.warning('GitHub ID 또는 Solved.ac ID 중 적어도 하나는 입력해야 합니다.');
+            return;
+        }
+
         setSaving(true);
 
         try {
@@ -104,10 +110,11 @@ export default function EditTargetModal({ isOpen, onClose, onSuccess, target }: 
                         />
                     </div>
 
+                    <p className="text-xs text-gray-400 italic">※ 최소 한 개의 ID를 입력해주세요</p>
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">
-                                GitHub ID
+                                GitHub ID <span className="text-gray-400 normal-case font-medium">(선택)</span>
                             </label>
                             <input
                                 type="text"
@@ -119,7 +126,7 @@ export default function EditTargetModal({ isOpen, onClose, onSuccess, target }: 
                         </div>
                         <div>
                             <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">
-                                Solved.ac ID
+                                Solved.ac ID <span className="text-gray-400 normal-case font-medium">(선택)</span>
                             </label>
                             <input
                                 type="text"

@@ -50,6 +50,12 @@ export default function Dashboard() {
 
     const handleAddTarget = async (e: React.FormEvent) => {
         e.preventDefault();
+
+        if (!newTarget.githubId.trim() && !newTarget.solvedId.trim()) {
+            toast.warning('GitHub ID 또는 Solved.ac ID 중 적어도 하나는 입력해야 합니다.');
+            return;
+        }
+
         const promise = api.post('/targets', newTarget);
 
         toast.promise(promise, {
@@ -137,9 +143,10 @@ export default function Dashboard() {
                                 placeholder="e.g. John Doe"
                             />
                         </div>
+                        <p className="text-xs text-gray-400 italic">※ 최소 한 개의 ID를 입력해주세요</p>
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">GitHub ID</label>
+                                <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">GitHub ID <span className="text-gray-400 normal-case font-medium">(선택)</span></label>
                                 <input
                                     type="text"
                                     value={newTarget.githubId}
@@ -149,7 +156,7 @@ export default function Dashboard() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">Solved.ac ID</label>
+                                <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">Solved.ac ID <span className="text-gray-400 normal-case font-medium">(선택)</span></label>
                                 <input
                                     type="text"
                                     value={newTarget.solvedId}

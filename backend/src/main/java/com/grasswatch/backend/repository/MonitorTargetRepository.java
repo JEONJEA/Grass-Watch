@@ -8,5 +8,6 @@ import java.util.List;
 
 public interface MonitorTargetRepository extends JpaRepository<MonitorTarget, Long> {
     List<MonitorTarget> findAllByOwner(User owner);
+    List<MonitorTarget> findAllByOwnerOrderByIdAsc(User owner);
     java.util.Optional<MonitorTarget> findByOwnerAndGithubId(User owner, String githubId);
 }
