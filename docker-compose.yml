@@ -17,6 +17,13 @@ services:
       - --collation-server=utf8mb4_unicode_ci
       - --default-authentication-plugin=mysql_native_password
 
+  redis:
+    image: redis:7-alpine
+    container_name: grass_watch_redis
+    restart: always
+    ports:
+      - "6379:6379"
+
   backend:
     # build:
     #   context: ./backend
@@ -26,10 +33,12 @@ services:
       - "8080:8080"
     depends_on:
       - db
+      - redis
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/grass_watch  # DB 연결
       SPRING_DATASOURCE_USERNAME: user
       SPRING_DATASOURCE_PASSWORD: password
+      REDIS_HOST: redis  # Docker 내부 네트워크에서 Redis 연결
 
   frontend:
     # build:

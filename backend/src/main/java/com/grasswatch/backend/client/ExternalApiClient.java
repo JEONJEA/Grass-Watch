@@ -3,6 +3,7 @@ package com.grasswatch.backend.client;
 import com.grasswatch.backend.dto.SolvedGrassData;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -10,7 +11,7 @@ import reactor.core.publisher.Mono;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.core.ParameterizedTypeReference;
 
@@ -20,22 +21,45 @@ import org.springframework.core.ParameterizedTypeReference;
 public class ExternalApiClient {
 
     private final WebClient webClient;
+    private final RedisTemplate<String, Object> redisTemplate;
 
-    // === 캐싱 (Rate Limit 대비) ===
-    private record CacheEntry<T>(T data, long expireAt) {
-        boolean isExpired() {
-            return System.currentTimeMillis() > expireAt;
-        }
-    }
+    // === Redis 캐시 키 접두사 및 TTL ===
+    private static final String GITHUB_GRASS_PREFIX = "github_grass:";
+    private static final String SOLVED_INFO_PREFIX = "solved_info:";
+    private static final String SOLVED_GRASS_PREFIX = "solved_grass:";
 
-    private final ConcurrentHashMap<String, CacheEntry<List<SolvedGrassData>>> solvedGrassCache = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, CacheEntry<Map<String, Object>>> solvedUserInfoCache = new ConcurrentHashMap<>();
-    private static final long CACHE_TTL_MS = 15 * 60 * 1000; // 15분
+    private static final long GITHUB_CACHE_TTL_MINUTES = 10;
+    private static final long SOLVED_CACHE_TTL_MINUTES = 15;
 
     /**
-     * GitHub API를 통해 오늘 커밋/푸시 여부를 확인합니다.
+     * GitHub API를 통해 오늘 커밋/푸시 여부를 확인합니다. (Redis 캐싱 적용)
      */
     public Mono<Boolean> checkGithubGrass(String githubId) {
+        String key = GITHUB_GRASS_PREFIX + githubId.trim().toLowerCase();
+
+        return Mono.fromCallable(() -> redisTemplate.opsForValue().get(key))
+                .flatMap(cached -> {
+                    log.debug("GitHub Grass 캐시 히트 (ID: {})", githubId);
+                    return Mono.just((Boolean) cached);
+                })
+                .switchIfEmpty(
+                        callGithubGrassApi(githubId)
+                                .doOnNext(result -> {
+                                    try {
+                                        redisTemplate.opsForValue().set(key, result,
+                                                GITHUB_CACHE_TTL_MINUTES, TimeUnit.MINUTES);
+                                        log.debug("GitHub Grass 캐시 저장 (ID: {}, result: {})", githubId, result);
+                                    } catch (Exception e) {
+                                        log.warn("GitHub Grass Redis 캐시 저장 실패 (ID: {}): {}", githubId, e.getMessage());
+                                    }
+                                })
+                );
+    }
+
+    /**
+     * GitHub API 실제 호출 (내부 메서드)
+     */
+    private Mono<Boolean> callGithubGrassApi(String githubId) {
         String url = "https://api.github.com/users/" + githubId + "/events";
 
         return webClient.get()
@@ -66,20 +90,41 @@ public class ExternalApiClient {
     }
 
     /**
-     * Solved.ac API를 통해 유저 상세 정보를 조회합니다. (캐싱 적용)
+     * Solved.ac API를 통해 유저 상세 정보를 조회합니다. (Redis 캐싱 적용)
      */
+    @SuppressWarnings("unchecked")
     public Mono<Map<String, Object>> getSolvedAcUserInfo(String solvedId) {
         if (solvedId == null || solvedId.trim().isEmpty()) {
             return Mono.just(Collections.emptyMap());
         }
 
-        String key = solvedId.trim().toLowerCase();
-        CacheEntry<Map<String, Object>> cached = solvedUserInfoCache.get(key);
-        if (cached != null && !cached.isExpired()) {
-            log.debug("Solved.ac UserInfo 캐시 히트 (ID: {})", solvedId);
-            return Mono.just(cached.data());
-        }
+        String key = SOLVED_INFO_PREFIX + solvedId.trim().toLowerCase();
 
+        return Mono.fromCallable(() -> redisTemplate.opsForValue().get(key))
+                .flatMap(cached -> {
+                    log.debug("Solved.ac UserInfo 캐시 히트 (ID: {})", solvedId);
+                    return Mono.just((Map<String, Object>) cached);
+                })
+                .switchIfEmpty(
+                        callSolvedAcUserInfoApi(solvedId)
+                                .doOnNext(data -> {
+                                    try {
+                                        if (!data.isEmpty()) {
+                                            redisTemplate.opsForValue().set(key, data,
+                                                    SOLVED_CACHE_TTL_MINUTES, TimeUnit.MINUTES);
+                                            log.debug("Solved.ac UserInfo 캐시 저장 (ID: {})", solvedId);
+                                        }
+                                    } catch (Exception e) {
+                                        log.warn("Solved.ac UserInfo Redis 캐시 저장 실패 (ID: {}): {}", solvedId, e.getMessage());
+                                    }
+                                })
+                );
+    }
+
+    /**
+     * Solved.ac 유저 정보 API 실제 호출 (내부 메서드)
+     */
+    private Mono<Map<String, Object>> callSolvedAcUserInfoApi(String solvedId) {
         String url = "https://solved.ac/api/v3/user/show?handle=" + solvedId.trim();
 
         return webClient.get()
@@ -89,8 +134,6 @@ public class ExternalApiClient {
                         response -> Mono.error(new RuntimeException("Solved.ac ID를 찾을 수 없습니다: " + solvedId)))
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
                 })
-                .doOnNext(data -> solvedUserInfoCache.put(key,
-                        new CacheEntry<>(data, System.currentTimeMillis() + CACHE_TTL_MS)))
                 .onErrorResume(e -> {
                     log.error("Solved.ac 유저 정보 조회 중 오류 발생 (ID: {}): {}", solvedId, e.getMessage());
                     return Mono.just(Collections.emptyMap());
@@ -98,21 +141,51 @@ public class ExternalApiClient {
     }
 
     /**
-     * Solved.ac API를 통해 잔디(grass) 데이터를 가져옵니다. (캐싱 적용)
+     * Solved.ac API를 통해 잔디(grass) 데이터를 가져옵니다. (Redis 캐싱 적용)
      * 날짜별 문제풀이 횟수를 반환합니다.
      */
+    @SuppressWarnings("unchecked")
     public Mono<List<SolvedGrassData>> fetchSolvedGrass(String solvedId) {
         if (solvedId == null || solvedId.trim().isEmpty()) {
             return Mono.just(Collections.emptyList());
         }
 
-        String key = solvedId.trim().toLowerCase();
-        CacheEntry<List<SolvedGrassData>> cached = solvedGrassCache.get(key);
-        if (cached != null && !cached.isExpired()) {
-            log.debug("Solved.ac Grass 캐시 히트 (ID: {})", solvedId);
-            return Mono.just(cached.data());
-        }
+        String key = SOLVED_GRASS_PREFIX + solvedId.trim().toLowerCase();
 
+        return Mono.fromCallable(() -> redisTemplate.opsForValue().get(key))
+                .flatMap(cached -> {
+                    log.debug("Solved.ac Grass 캐시 히트 (ID: {})", solvedId);
+                    // Redis에서 가져온 데이터를 SolvedGrassData 리스트로 변환
+                    List<Map<String, Object>> rawList = (List<Map<String, Object>>) cached;
+                    List<SolvedGrassData> result = new ArrayList<>();
+                    for (Map<String, Object> item : rawList) {
+                        String date = (String) item.get("date");
+                        int count = item.get("count") instanceof Number
+                                ? ((Number) item.get("count")).intValue() : 0;
+                        result.add(new SolvedGrassData(date, count));
+                    }
+                    return Mono.just(result);
+                })
+                .switchIfEmpty(
+                        callSolvedGrassApi(solvedId)
+                                .doOnNext(data -> {
+                                    try {
+                                        if (!data.isEmpty()) {
+                                            redisTemplate.opsForValue().set(key, data,
+                                                    SOLVED_CACHE_TTL_MINUTES, TimeUnit.MINUTES);
+                                            log.debug("Solved.ac Grass 캐시 저장 (ID: {})", solvedId);
+                                        }
+                                    } catch (Exception e) {
+                                        log.warn("Solved.ac Grass Redis 캐시 저장 실패 (ID: {}): {}", solvedId, e.getMessage());
+                                    }
+                                })
+                );
+    }
+
+    /**
+     * Solved.ac 잔디 API 실제 호출 (내부 메서드)
+     */
+    private Mono<List<SolvedGrassData>> callSolvedGrassApi(String solvedId) {
         String url = "https://solved.ac/api/v3/user/grass?handle=" + solvedId.trim() + "&topic=default";
 
         return webClient.get()
@@ -146,8 +219,6 @@ public class ExternalApiClient {
                     }
                     return result;
                 })
-                .doOnNext(data -> solvedGrassCache.put(key,
-                        new CacheEntry<>(data, System.currentTimeMillis() + CACHE_TTL_MS)))
                 .onErrorResume(e -> {
                     log.error("Solved.ac 잔디 데이터 조회 중 오류 발생 (ID: {}): {}", solvedId, e.getMessage());
                     return Mono.just(Collections.emptyList());

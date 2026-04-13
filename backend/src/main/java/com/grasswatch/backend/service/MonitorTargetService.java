@@ -9,15 +9,15 @@ import com.grasswatch.backend.repository.MonitorTargetRepository;
 import com.grasswatch.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
@@ -27,6 +27,11 @@ public class MonitorTargetService {
     private final MonitorTargetRepository monitorTargetRepository;
     private final UserRepository userRepository;
     private final ExternalApiClient externalApiClient;
+    private final RedisTemplate<String, Object> redisTemplate;
+
+    // === Redis 캐시 설정 ===
+    private static final String USER_TARGETS_PREFIX = "user_targets:";
+    private static final long USER_TARGETS_TTL_MINUTES = 30;
 
     @Transactional
     public Mono<Void> addTarget(MonitorTargetDto.Request request) {
@@ -62,6 +67,7 @@ public class MonitorTargetService {
                                         .build();
                                 return monitorTargetRepository.save(target);
                             }))
+                            .doOnSuccess(saved -> evictUserTargetsCache(email))
                             .then();
                 });
     }
@@ -72,7 +78,8 @@ public class MonitorTargetService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
 
-        List<MonitorTarget> targets = monitorTargetRepository.findAllByOwnerOrderByIdAsc(user);
+        // Layer 2: DB 타겟 목록을 Redis에서 우선 조회 (Look-aside)
+        List<MonitorTarget> targets = getTargetsFromCacheOrDb(email, user);
 
         return Flux.fromIterable(targets)
                 .flatMapSequential(target -> {
@@ -175,6 +182,7 @@ public class MonitorTargetService {
                                 target.setSolvedId(finalSolvedId);
                                 return monitorTargetRepository.save(target);
                             }))
+                            .doOnSuccess(saved -> evictUserTargetsCache(email))
                             .then();
                 });
     }
@@ -189,8 +197,78 @@ public class MonitorTargetService {
                         return Mono.error(new RuntimeException("삭제 권한이 없습니다."));
                     }
                     monitorTargetRepository.delete(target);
+                    evictUserTargetsCache(email);
                     return Mono.empty();
                 }).then();
+    }
+
+    // ========== Redis 캐시 헬퍼 메서드 ==========
+
+    /**
+     * Redis에서 타겟 목록을 조회하고, 없으면 DB에서 가져와 캐싱합니다. (Look-aside)
+     * MonitorTarget 엔티티의 @ManyToOne(LAZY) 직렬화 문제를 방지하기 위해
+     * 간소화된 Map 형태로 저장합니다.
+     */
+    @SuppressWarnings("unchecked")
+    private List<MonitorTarget> getTargetsFromCacheOrDb(String email, User user) {
+        String key = USER_TARGETS_PREFIX + email;
+
+        try {
+            Object cached = redisTemplate.opsForValue().get(key);
+            if (cached != null) {
+                log.debug("타겟 목록 캐시 히트 (email: {})", email);
+                List<Map<String, Object>> rawList = (List<Map<String, Object>>) cached;
+                List<MonitorTarget> targets = new ArrayList<>();
+                for (Map<String, Object> item : rawList) {
+                    MonitorTarget target = MonitorTarget.builder()
+                            .id(item.get("id") instanceof Number ? ((Number) item.get("id")).longValue() : null)
+                            .name((String) item.get("name"))
+                            .githubId((String) item.get("githubId"))
+                            .solvedId((String) item.get("solvedId"))
+                            .build();
+                    targets.add(target);
+                }
+                return targets;
+            }
+        } catch (Exception e) {
+            log.warn("타겟 목록 Redis 캐시 조회 실패 (email: {}): {}", email, e.getMessage());
+        }
+
+        // Cache Miss: DB에서 조회
+        log.debug("타겟 목록 캐시 미스 → DB 조회 (email: {})", email);
+        List<MonitorTarget> targets = monitorTargetRepository.findAllByOwnerOrderByIdAsc(user);
+
+        // 엔티티를 간소화된 Map으로 변환하여 Redis에 저장 (LAZY 직렬화 문제 방지)
+        try {
+            List<Map<String, Object>> cacheData = new ArrayList<>();
+            for (MonitorTarget t : targets) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", t.getId());
+                item.put("name", t.getName());
+                item.put("githubId", t.getGithubId());
+                item.put("solvedId", t.getSolvedId());
+                cacheData.add(item);
+            }
+            redisTemplate.opsForValue().set(key, cacheData, USER_TARGETS_TTL_MINUTES, TimeUnit.MINUTES);
+            log.debug("타겟 목록 캐시 저장 (email: {}, count: {})", email, targets.size());
+        } catch (Exception e) {
+            log.warn("타겟 목록 Redis 캐시 저장 실패 (email: {}): {}", email, e.getMessage());
+        }
+
+        return targets;
+    }
+
+    /**
+     * 사용자의 타겟 목록 캐시를 무효화합니다.
+     */
+    private void evictUserTargetsCache(String email) {
+        try {
+            String key = USER_TARGETS_PREFIX + email;
+            redisTemplate.delete(key);
+            log.debug("타겟 목록 캐시 무효화 (email: {})", email);
+        } catch (Exception e) {
+            log.warn("타겟 목록 캐시 무효화 실패 (email: {}): {}", email, e.getMessage());
+        }
     }
 
     /**
