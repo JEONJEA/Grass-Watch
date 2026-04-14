@@ -41,6 +41,8 @@ services:
       SPRING_DATASOURCE_USERNAME: user
       SPRING_DATASOURCE_PASSWORD: password
       REDIS_HOST: redis  # Docker 내부 네트워크에서 Redis 연결
+    env_file:
+      - .env
 
   frontend:
     # build:
