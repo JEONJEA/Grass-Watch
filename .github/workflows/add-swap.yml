@@ -1,0 +1,45 @@
+name: Add Swap Memory (Anti-Lag)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  setup-swap:
+    name: Create 2GB Swap File
+    runs-on: ubuntu-latest
+    steps:
+      - name: 서버 접속 및 Swap 메모리 생성
+        uses: appleboy/ssh-action@v0.1.10
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            set -e
+            echo "🚀 가상 메모리(Swap) 장착을 시작합니다..."
+            
+            # 이미 Swap 켜져 있는지 확인
+            if sudo swapon --show | grep -q "/swapfile"; then
+              echo "✅ 이미 가상 메모리가 세팅되어 있습니다! (작업 생략)"
+              exit 0
+            fi
+
+            # 2GB 짜리 가상 메모리 파일 생성
+            sudo fallocate -l 2G /swapfile
+            
+            # 보안 권한 설정 (소유자만 읽기/쓰기 가능하도록)
+            sudo chmod 600 /swapfile
+            
+            # Swap 파일로 변환 및 시스템에 등록
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+            
+            # 서버가 재부팅되어도 영구적으로 적용되게 설정
+            if ! grep -q "/swapfile" /etc/fstab; then
+              echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab > /dev/null
+            fi
+            
+            echo "✅ 2GB 가상 램(Swap)이 완벽하게 추가되었습니다! 렉이 사라질 것입니다!"
+            
+            # 현재 메모리 상태 체크해서 보여주기
+            free -h
