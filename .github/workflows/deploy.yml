@@ -69,7 +69,7 @@ jobs:
             # 주의: MySQL 비밀번호 등은 임의로 작성되었으니, 서버 환경에 맞춰 수정 가능합니다.
             echo "DB_USERNAME=user" > .env
             echo "DB_PASSWORD=password" >> .env
-            echo "JWT_SECRET=grass-watch-production-secret-key-at-least-32-bytes" >> .env
+            echo "JWT_SECRET=Z3Jhc3N3YXRjaHByb2R1Y3Rpb25zZWNyZXRrZXlhdGxlYXN0MzJieXRlcyE=" >> .env
 
             # Docker Compose를 통한 롤링 업데이트
             echo "📦 최신 도커 이미지를 당겨옵니다 (Pulling...)"
