@@ -71,16 +71,20 @@ jobs:
             echo "DB_PASSWORD=password" >> .env
             echo "JWT_SECRET=grass-watch-production-secret-key-at-least-32-bytes" >> .env
 
-            # Docker Compose를 통한 무중단 롤링 업데이트
+            # Docker Compose를 통한 롤링 업데이트
             echo "📦 최신 도커 이미지를 당겨옵니다 (Pulling...)"
             # Dockerhub Username을 치환해서 Pull
             sed -i "s|jeonjea/my-project-back-api:1.0|${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:latest|g" docker-compose.yml
             sed -i "s|jeonejea/my-project-front-web:1.0|${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:latest|g" docker-compose.yml
             
+            # 구형(v1)이 남긴 좀비 컨테이너 강제 청소
+            echo "🧹 기존 컨테이너를 정리합니다..."
+            sudo docker compose down --remove-orphans || true
+            sudo docker rm -f $(sudo docker ps -aq) 2>/dev/null || true
+
             sudo docker compose pull
 
-            echo "🔄 최신 컨테이너로 교체합니다 (Recreating Changed Containers...)"
-            # up -d는 이미지가 변경된 컨테이너만 재시작하므로 효율적인 수동 무중단 배포 효과를 냅니다.
+            echo "🔄 최신 컨테이너로 띄웁니다..."
             sudo docker compose up -d
 
             # 불필요하게 남아있는 과거 도커 쓰레기 이미지 파일 청소
