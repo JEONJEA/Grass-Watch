@@ -1,0 +1,78 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build-and-push:
+    name: Build & Push Docker Images
+    runs-on: ubuntu-latest
+    steps:
+      - name: 저장소 체크아웃 (Code Checkout)
+        uses: actions/checkout@v3
+
+      - name: Docker Hub 로그인
+        uses: docker/login-action@v2
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Backend 이미지 빌드 및 푸시
+        uses: docker/build-push-action@v4
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:latest
+
+      - name: Frontend 이미지 빌드 및 푸시
+        uses: docker/build-push-action@v4
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:latest
+
+  deploy:
+    name: Deploy to Server
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: 서버 SSH 접속 및 롤링 배포 (Rolling Deploy)
+        uses: appleboy/ssh-action@v0.1.10
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            echo "🚀 배포 서버에 성공적으로 접속했습니다!"
+            
+            # 서버 내부 프로젝트 폴더 생성 및 이동
+            mkdir -p ~/grass_watch
+            cd ~/grass_watch
+
+            # 최신 버전의 인프라 설정 파일(docker-compose) 다운로드
+            curl -sO https://raw.githubusercontent.com/JEONJEA/Grass-Watch/main/docker-compose.yml
+
+            # 혹시 모를 로컬 환경변수용 .env 파일 생성 (비밀번호 등)
+            # 주의: MySQL 비밀번호 등은 임의로 작성되었으니, 서버 환경에 맞춰 수정 가능합니다.
+            echo "DB_USERNAME=user" > .env
+            echo "DB_PASSWORD=password" >> .env
+            echo "JWT_SECRET=grass-watch-production-secret-key-at-least-32-bytes" >> .env
+
+            # Docker Compose를 통한 무중단 롤링 업데이트
+            echo "📦 최신 도커 이미지를 당겨옵니다 (Pulling...)"
+            # Dockerhub Username을 치환해서 Pull
+            sed -i "s|jeonjea/my-project-back-api:1.0|${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:latest|g" docker-compose.yml
+            sed -i "s|jeonejea/my-project-front-web:1.0|${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:latest|g" docker-compose.yml
+            
+            sudo docker-compose pull
+
+            echo "🔄 최신 컨테이너로 교체합니다 (Recreating Changed Containers...)"
+            # up -d는 이미지가 변경된 컨테이너만 재시작하므로 효율적인 수동 무중단 배포 효과를 냅니다.
+            sudo docker-compose up -d
+
+            # 불필요하게 남아있는 과거 도커 쓰레기 이미지 파일 청소
+            sudo docker image prune -f
+            echo "✅ 배포가 완료되었습니다!"
