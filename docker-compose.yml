@@ -29,6 +29,8 @@ services:
     #   context: ./backend
     #   dockerfile: Dockerfile
     image: jeonjea/my-project-back-api:1.0
+    container_name: grass_watch_backend
+    restart: always
     ports:
       - "8080:8080"
     depends_on:
@@ -45,6 +47,8 @@ services:
     #   context: ./frontend
     #   dockerfile: Dockerfile
     image: jeonejea/my-project-front-web:1.0
+    container_name: grass_watch_frontend
+    restart: always
     ports:
       - "3000:3000"
     environment:
