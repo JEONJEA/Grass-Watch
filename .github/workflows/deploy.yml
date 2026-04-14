@@ -38,6 +38,18 @@ jobs:
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 인프라 파일 원격 전송 (scp)
+        uses: appleboy/scp-action@v0.1.4
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          source: "docker-compose.yml"
+          target: "grass_watch"
+
       - name: 서버 SSH 접속 및 롤링 배포 (Rolling Deploy)
         uses: appleboy/ssh-action@v0.1.10
         with:
@@ -48,12 +60,8 @@ jobs:
             set -e
             echo "🚀 배포 서버에 성공적으로 접속했습니다!"
             
-            # 서버 내부 프로젝트 폴더 생성 및 이동
-            mkdir -p ~/grass_watch
+            # 서버 내부 프로젝트 폴더로 이동 (이제 파일이 미리 도착해있음)
             cd ~/grass_watch
-
-            # 최신 버전의 인프라 설정 파일(docker-compose) 다운로드
-            curl -sO https://raw.githubusercontent.com/JEONJEA/Grass-Watch/main/docker-compose.yml
 
             # 혹시 모를 로컬 환경변수용 .env 파일 생성 (비밀번호 등)
             # 주의: MySQL 비밀번호 등은 임의로 작성되었으니, 서버 환경에 맞춰 수정 가능합니다.
