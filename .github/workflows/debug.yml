@@ -1,0 +1,25 @@
+name: Debug Server Logs
+
+on:
+  workflow_dispatch:
+
+jobs:
+  debug:
+    name: Check Docker Logs
+    runs-on: ubuntu-latest
+    steps:
+      - name: 서버 접속 및 로그 출력
+        uses: appleboy/ssh-action@v0.1.10
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            echo "==== 현재 실행 중인 컨테이너 상태 ===="
+            sudo docker ps -a
+            
+            echo "\n==== 프론트엔드 최신 로그 50줄 ===="
+            sudo docker logs --tail 50 grass_watch_frontend
+            
+            echo "\n==== 백엔드 최신 로그 50줄 ===="
+            sudo docker logs --tail 50 grass_watch_backend
