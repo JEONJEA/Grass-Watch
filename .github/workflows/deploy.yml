@@ -45,6 +45,7 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
+            set -e
             echo "🚀 배포 서버에 성공적으로 접속했습니다!"
             
             # 서버 내부 프로젝트 폴더 생성 및 이동

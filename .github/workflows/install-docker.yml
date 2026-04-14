@@ -1,0 +1,43 @@
+name: Install Docker & Docker Compose
+
+on:
+  workflow_dispatch:
+
+jobs:
+  install:
+    name: Install Dependencies on Ubuntu EC2
+    runs-on: ubuntu-latest
+    steps:
+      - name: 서버 접속 및 필수 프로그램 설치
+        uses: appleboy/ssh-action@v0.1.10
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            set -e
+            echo "🚀 Docker 설치를 시작합니다..."
+            
+            # 패키지 업데이트 및 필수 패키지 설치
+            sudo apt-get update
+            sudo apt-get install -y ca-certificates curl gnupg lsb-release
+            
+            # Docker의 공식 GPG 키 추가
+            sudo mkdir -p /etc/apt/keyrings
+            curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -y -o /etc/apt/keyrings/docker.gpg
+            
+            # Docker 리포지토리 설정
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+            
+            # Docker Engine 및 Docker Compose 설치
+            sudo apt-get update
+            sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin docker-compose
+            
+            # ubuntu 유저가 sudo 없이 docker를 실행할 수 있도록 권한 부여
+            sudo usermod -aG docker ${{ secrets.SERVER_USER }}
+            
+            # 설치 확인
+            docker --version
+            docker-compose --version
+            
+            echo "✅ Docker 및 Docker Compose 가 성공적으로 설치되었습니다!"
