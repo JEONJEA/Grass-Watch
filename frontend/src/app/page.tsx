@@ -1,13 +1,21 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Loader2 } from 'lucide-react';
+import { Plus, Loader2, FolderOpen, Hash } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import api, { isAuthenticated } from '@/lib/api';
 import MonitorCard from '@/components/MonitorCard';
 import EditTargetModal from '@/components/EditTargetModal';
+import GroupManageModal from '@/components/GroupManageModal';
 import { Skeleton } from '@/components/Skeleton';
 import { toast } from 'sonner';
+
+interface Group {
+    id: number;
+    name: string;
+    targetCount: number;
+}
 
 interface Target {
     id: number;
@@ -17,15 +25,23 @@ interface Target {
     planted: boolean;
     githubPlanted: boolean;
     solvedPlanted: boolean;
+    groupId: number | null;
+    groupName: string | null;
 }
+
+// 탭 필터 타입: 'all' | 'ungrouped' | 그룹 ID
+type TabFilter = 'all' | 'ungrouped' | number;
 
 export default function Dashboard() {
     const router = useRouter();
     const [targets, setTargets] = useState<Target[]>([]);
+    const [groups, setGroups] = useState<Group[]>([]);
     const [loading, setLoading] = useState(true);
     const [showAddForm, setShowAddForm] = useState(false);
-    const [newTarget, setNewTarget] = useState({ name: '', githubId: '', solvedId: '' });
-    const [editTarget, setEditTarget] = useState<{ id: number; name: string; githubId?: string; solvedId?: string } | null>(null);
+    const [newTarget, setNewTarget] = useState({ name: '', githubId: '', solvedId: '', groupId: '' as string });
+    const [editTarget, setEditTarget] = useState<{ id: number; name: string; githubId?: string; solvedId?: string; groupId?: number } | null>(null);
+    const [showGroupModal, setShowGroupModal] = useState(false);
+    const [activeTab, setActiveTab] = useState<TabFilter>('all');
 
     useEffect(() => {
         if (!isAuthenticated()) {
@@ -33,6 +49,7 @@ export default function Dashboard() {
             return;
         }
         fetchTargets();
+        fetchGroups();
     }, [router]);
 
     const fetchTargets = async () => {
@@ -48,6 +65,22 @@ export default function Dashboard() {
         }
     };
 
+    const fetchGroups = async () => {
+        try {
+            const res = await api.get('/groups');
+            setGroups(res.data);
+        } catch (err) {
+            console.error(err);
+        }
+    };
+
+    // 탭에 따라 필터링된 타겟 목록
+    const filteredTargets = useMemo(() => {
+        if (activeTab === 'all') return targets;
+        if (activeTab === 'ungrouped') return targets.filter(t => !t.groupId);
+        return targets.filter(t => t.groupId === activeTab);
+    }, [targets, activeTab]);
+
     const handleAddTarget = async (e: React.FormEvent) => {
         e.preventDefault();
 
@@ -56,14 +89,20 @@ export default function Dashboard() {
             return;
         }
 
-        const promise = api.post('/targets', newTarget);
+        const payload = {
+            ...newTarget,
+            groupId: newTarget.groupId ? Number(newTarget.groupId) : null,
+        };
+
+        const promise = api.post('/targets', payload);
 
         toast.promise(promise, {
             loading: 'Registering target...',
             success: () => {
-                setNewTarget({ name: '', githubId: '', solvedId: '' });
+                setNewTarget({ name: '', githubId: '', solvedId: '', groupId: '' });
                 setShowAddForm(false);
                 fetchTargets();
+                fetchGroups();
                 return 'Target registered successfully!';
             },
             error: (err: any) => err.response?.data?.message || 'Failed to add target'
@@ -76,9 +115,15 @@ export default function Dashboard() {
             await api.delete(`/targets/${id}`);
             toast.success('Target deleted');
             fetchTargets();
+            fetchGroups();
         } catch (err) {
             toast.error('Failed to delete target');
         }
+    };
+
+    const handleGroupsChanged = () => {
+        fetchGroups();
+        fetchTargets();
     };
 
     if (loading && targets.length === 0) {
@@ -113,14 +158,69 @@ export default function Dashboard() {
                     </p>
                 </div>
 
-                <button
-                    onClick={() => setShowAddForm(!showAddForm)}
-                    className="btn-primary flex items-center space-x-2"
-                >
-                    <Plus className="h-4 w-4" />
-                    <span>Connect Target</span>
-                </button>
+                <div className="flex items-center space-x-2">
+                    <button
+                        onClick={() => setShowGroupModal(true)}
+                        className="flex items-center space-x-1.5 px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded-full transition-colors text-sm"
+                    >
+                        <FolderOpen className="h-4 w-4" />
+                        <span>그룹 관리</span>
+                    </button>
+                    <button
+                        onClick={() => setShowAddForm(!showAddForm)}
+                        className="btn-primary flex items-center space-x-2"
+                    >
+                        <Plus className="h-4 w-4" />
+                        <span>Connect Target</span>
+                    </button>
+                </div>
             </div>
+
+            {/* Group Tabs */}
+            {groups.length > 0 && (
+                <div className="flex items-center space-x-2 overflow-x-auto pb-1 scrollbar-thin">
+                    <button
+                        onClick={() => setActiveTab('all')}
+                        className={`flex-shrink-0 px-4 py-2 rounded-full text-sm font-semibold transition-all ${
+                            activeTab === 'all'
+                                ? 'bg-gray-900 text-white shadow-sm'
+                                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        }`}
+                    >
+                        전체 <span className="ml-1 text-xs opacity-70">{targets.length}</span>
+                    </button>
+                    <button
+                        onClick={() => setActiveTab('ungrouped')}
+                        className={`flex-shrink-0 px-4 py-2 rounded-full text-sm font-semibold transition-all ${
+                            activeTab === 'ungrouped'
+                                ? 'bg-gray-900 text-white shadow-sm'
+                                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        }`}
+                    >
+                        <span className="flex items-center space-x-1">
+                            <Hash className="h-3 w-3" />
+                            <span>미분류</span>
+                            <span className="text-xs opacity-70">{targets.filter(t => !t.groupId).length}</span>
+                        </span>
+                    </button>
+                    {groups.map((group) => {
+                        const count = targets.filter(t => t.groupId === group.id).length;
+                        return (
+                            <button
+                                key={group.id}
+                                onClick={() => setActiveTab(group.id)}
+                                className={`flex-shrink-0 px-4 py-2 rounded-full text-sm font-semibold transition-all ${
+                                    activeTab === group.id
+                                        ? 'bg-indigo-600 text-white shadow-sm'
+                                        : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                                }`}
+                            >
+                                {group.name} <span className="ml-1 text-xs opacity-70">{count}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
 
             {/* Add Form */}
             {showAddForm && (
@@ -143,6 +243,26 @@ export default function Dashboard() {
                                 placeholder="e.g. John Doe"
                             />
                         </div>
+
+                        {/* 그룹 선택 */}
+                        {groups.length > 0 && (
+                            <div>
+                                <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">
+                                    소속 그룹 <span className="text-gray-400 normal-case font-medium">(선택)</span>
+                                </label>
+                                <select
+                                    value={newTarget.groupId}
+                                    onChange={(e) => setNewTarget({ ...newTarget, groupId: e.target.value })}
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all text-sm"
+                                >
+                                    <option value="">그룹 없음</option>
+                                    {groups.map((g) => (
+                                        <option key={g.id} value={String(g.id)}>{g.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+
                         <p className="text-xs text-gray-400 italic">※ 최소 한 개의 ID를 입력해주세요</p>
                         <div className="grid grid-cols-2 gap-4">
                             <div>
@@ -180,11 +300,13 @@ export default function Dashboard() {
                 </div>
             )}
 
-            {/* Cards */}
-            {targets.length === 0 ? (
+            {/* Cards with AnimatePresence */}
+            {filteredTargets.length === 0 ? (
                 <div className="text-center py-24 card border-dashed border-2 border-gray-200 bg-gray-50/50 rounded-xl">
-                    <p className="text-gray-400 text-lg font-medium mb-4">No monitor targets yet.</p>
-                    {!showAddForm && (
+                    <p className="text-gray-400 text-lg font-medium mb-4">
+                        {activeTab === 'all' ? 'No monitor targets yet.' : '이 그룹에 속한 타겟이 없습니다.'}
+                    </p>
+                    {activeTab === 'all' && !showAddForm && (
                         <button
                             onClick={() => setShowAddForm(true)}
                             className="text-green-700 font-bold hover:underline text-sm flex items-center justify-center mx-auto"
@@ -195,16 +317,32 @@ export default function Dashboard() {
                     )}
                 </div>
             ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {targets.map((target) => (
-                        <MonitorCard
-                            key={target.id}
-                            {...target}
-                            onDelete={handleDeleteTarget}
-                            onEdit={(t) => setEditTarget(t)}
-                        />
-                    ))}
-                </div>
+                <motion.div
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+                    layout
+                >
+                    <AnimatePresence mode="popLayout">
+                        {filteredTargets.map((target) => (
+                            <motion.div
+                                key={target.id}
+                                layout
+                                initial={{ opacity: 0, scale: 0.9 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.9 }}
+                                transition={{ duration: 0.2 }}
+                            >
+                                <MonitorCard
+                                    {...target}
+                                    onDelete={handleDeleteTarget}
+                                    onEdit={(t) => setEditTarget({
+                                        ...t,
+                                        groupId: target.groupId ?? undefined,
+                                    })}
+                                />
+                            </motion.div>
+                        ))}
+                    </AnimatePresence>
+                </motion.div>
             )}
 
             {/* Edit Modal */}
@@ -212,10 +350,21 @@ export default function Dashboard() {
                 <EditTargetModal
                     isOpen={!!editTarget}
                     onClose={() => setEditTarget(null)}
-                    onSuccess={fetchTargets}
+                    onSuccess={() => {
+                        fetchTargets();
+                        fetchGroups();
+                    }}
                     target={editTarget}
+                    groups={groups}
                 />
             )}
+
+            {/* Group Manage Modal */}
+            <GroupManageModal
+                isOpen={showGroupModal}
+                onClose={() => setShowGroupModal(false)}
+                onGroupsChanged={handleGroupsChanged}
+            />
         </div>
     );
 }

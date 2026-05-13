@@ -5,6 +5,11 @@ import { X, Pencil, Loader2 } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
 
+interface Group {
+    id: number;
+    name: string;
+}
+
 interface EditTargetModalProps {
     isOpen: boolean;
     onClose: () => void;
@@ -14,11 +19,13 @@ interface EditTargetModalProps {
         name: string;
         githubId?: string;
         solvedId?: string;
+        groupId?: number;
     };
+    groups: Group[];
 }
 
-export default function EditTargetModal({ isOpen, onClose, onSuccess, target }: EditTargetModalProps) {
-    const [form, setForm] = useState({ name: '', githubId: '', solvedId: '' });
+export default function EditTargetModal({ isOpen, onClose, onSuccess, target, groups }: EditTargetModalProps) {
+    const [form, setForm] = useState({ name: '', githubId: '', solvedId: '', groupId: '' as string });
     const [saving, setSaving] = useState(false);
     const backdropRef = useRef<HTMLDivElement>(null);
     const nameInputRef = useRef<HTMLInputElement>(null);
@@ -29,6 +36,7 @@ export default function EditTargetModal({ isOpen, onClose, onSuccess, target }: 
                 name: target.name || '',
                 githubId: target.githubId || '',
                 solvedId: target.solvedId || '',
+                groupId: target.groupId ? String(target.groupId) : '',
             });
             // 모달 열릴 때 이름 필드에 포커스
             setTimeout(() => nameInputRef.current?.focus(), 100);
@@ -55,7 +63,11 @@ export default function EditTargetModal({ isOpen, onClose, onSuccess, target }: 
         setSaving(true);
 
         try {
-            await api.put(`/targets/${target.id}`, form);
+            const payload = {
+                ...form,
+                groupId: form.groupId ? Number(form.groupId) : null,
+            };
+            await api.put(`/targets/${target.id}`, payload);
             toast.success('대상 정보가 수정되었습니다.');
             onSuccess();
             onClose();
@@ -111,6 +123,24 @@ export default function EditTargetModal({ isOpen, onClose, onSuccess, target }: 
                     </div>
 
                     <p className="text-xs text-gray-400 italic">※ 최소 한 개의 ID를 입력해주세요</p>
+
+                    {/* 그룹 선택 */}
+                    <div>
+                        <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">
+                            소속 그룹 <span className="text-gray-400 normal-case font-medium">(선택)</span>
+                        </label>
+                        <select
+                            value={form.groupId}
+                            onChange={(e) => setForm({ ...form, groupId: e.target.value })}
+                            className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all text-sm"
+                        >
+                            <option value="">그룹 없음</option>
+                            {groups.map((g) => (
+                                <option key={g.id} value={String(g.id)}>{g.name}</option>
+                            ))}
+                        </select>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">

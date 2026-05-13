@@ -16,7 +16,7 @@ export default function () {
     const params = {
         headers: {
             'Content-Type': 'application/json',
-            'Authorization': 'Bearer 여기에_실제_JWT_토큰값_입력'
+            'Authorization': 'Bearer eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJsb2FkdGVzdEB0ZXN0LmNvbSIsImF1dGgiOiJST0xFX1VTRVIiLCJleHAiOjE3NzY2NzE0NjN9.osr4m1ASkoOfKL-jxhsgR3lzXSiNANqek8gRLxYADUNCpiOn5e0TnxRTMUrZPwJoeAt_9ihHM9RNa1Rl0f0gXQ'
         },
     };
 

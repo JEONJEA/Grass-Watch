@@ -2,10 +2,12 @@ package com.grasswatch.backend.service;
 
 import com.grasswatch.backend.client.ExternalApiClient;
 import com.grasswatch.backend.domain.MonitorTarget;
+import com.grasswatch.backend.domain.TargetGroup;
 import com.grasswatch.backend.domain.User;
 import com.grasswatch.backend.dto.MonitorTargetDto;
 import com.grasswatch.backend.dto.SolvedGrassData;
 import com.grasswatch.backend.repository.MonitorTargetRepository;
+import com.grasswatch.backend.repository.TargetGroupRepository;
 import com.grasswatch.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,8 +15,6 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 public class MonitorTargetService {
 
     private final MonitorTargetRepository monitorTargetRepository;
+    private final TargetGroupRepository targetGroupRepository;
     private final UserRepository userRepository;
     private final ExternalApiClient externalApiClient;
     private final RedisTemplate<String, Object> redisTemplate;
@@ -34,7 +35,7 @@ public class MonitorTargetService {
     private static final long USER_TARGETS_TTL_MINUTES = 30;
 
     @Transactional
-    public Mono<Void> addTarget(MonitorTargetDto.Request request) {
+    public void addTarget(MonitorTargetDto.Request request) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         String name = request.getName() != null ? request.getName().trim() : "";
         String githubId = normalizeId(request.getGithubId());
@@ -42,38 +43,40 @@ public class MonitorTargetService {
 
         // 최소 하나의 ID는 필수
         if (githubId == null && solvedId == null) {
-            return Mono.error(new IllegalArgumentException("GitHub ID 또는 Solved.ac ID 중 하나는 반드시 입력해야 합니다."));
+            throw new IllegalArgumentException("GitHub ID 또는 Solved.ac ID 중 하나는 반드시 입력해야 합니다.");
         }
 
-        return Mono.justOrEmpty(userRepository.findByEmail(email))
-                .switchIfEmpty(Mono.error(new RuntimeException("사용자를 찾을 수 없습니다.")))
-                .flatMap(user -> {
-                    Mono<Void> githubValidation = (githubId != null) ?
-                            externalApiClient.validateGithubId(githubId) : Mono.empty();
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
 
-                    Mono<Void> solvedValidation = (solvedId != null) ?
-                            externalApiClient.validateSolvedAcId(solvedId) : Mono.empty();
+        // ID 유효성 검증
+        if (githubId != null) {
+            externalApiClient.validateGithubId(githubId);
+        }
+        if (solvedId != null) {
+            externalApiClient.validateSolvedAcId(solvedId);
+        }
 
-                    final String finalGithubId = githubId;
-                    final String finalSolvedId = solvedId;
+        // 그룹 매핑
+        TargetGroup group = null;
+        if (request.getGroupId() != null) {
+            group = targetGroupRepository.findById(request.getGroupId())
+                    .orElseThrow(() -> new RuntimeException("그룹을 찾을 수 없습니다."));
+        }
 
-                    return Mono.when(githubValidation, solvedValidation)
-                            .then(Mono.fromCallable(() -> {
-                                MonitorTarget target = MonitorTarget.builder()
-                                        .name(name)
-                                        .githubId(finalGithubId)
-                                        .solvedId(finalSolvedId)
-                                        .owner(user)
-                                        .build();
-                                return monitorTargetRepository.save(target);
-                            }))
-                            .doOnSuccess(saved -> evictUserTargetsCache(email))
-                            .then();
-                });
+        MonitorTarget target = MonitorTarget.builder()
+                .name(name)
+                .githubId(githubId)
+                .solvedId(solvedId)
+                .owner(user)
+                .group(group)
+                .build();
+        monitorTargetRepository.save(target);
+        evictUserTargetsCache(email);
     }
 
     @Transactional(readOnly = true)
-    public Mono<List<MonitorTargetDto.Response>> getTargets() {
+    public List<MonitorTargetDto.Response> getTargets() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
@@ -81,30 +84,34 @@ public class MonitorTargetService {
         // Layer 2: DB 타겟 목록을 Redis에서 우선 조회 (Look-aside)
         List<MonitorTarget> targets = getTargetsFromCacheOrDb(email, user);
 
-        return Flux.fromIterable(targets)
-                .flatMapSequential(target -> {
-                    Mono<Boolean> githubPlanted = target.getGithubId() != null ? 
-                            externalApiClient.checkGithubGrass(target.getGithubId()) : Mono.just(false);
-                    
-                    Mono<Boolean> solvedPlanted = target.getSolvedId() != null ? 
-                            externalApiClient.checkSolvedAcGrass(target.getSolvedId()) : Mono.just(false);
+        List<MonitorTargetDto.Response> responses = new ArrayList<>();
+        for (MonitorTarget target : targets) {
+            boolean githubPlanted = (target.getGithubId() != null) ?
+                    externalApiClient.checkGithubGrass(target.getGithubId()) : false;
+            boolean solvedPlanted = (target.getSolvedId() != null) ?
+                    externalApiClient.checkSolvedAcGrass(target.getSolvedId()) : false;
 
-                    return Mono.zip(githubPlanted, solvedPlanted)
-                            .map(tuple -> MonitorTargetDto.Response.builder()
-                                    .id(target.getId())
-                                    .name(target.getName())
-                                    .githubId(target.getGithubId())
-                                    .solvedId(target.getSolvedId())
-                                    .githubPlanted(tuple.getT1())
-                                    .solvedPlanted(tuple.getT2())
-                                    .planted(tuple.getT1() || tuple.getT2()) // 하위호환
-                                    .build());
-                })
-                .collectList();
+            MonitorTargetDto.Response.ResponseBuilder builder = MonitorTargetDto.Response.builder()
+                    .id(target.getId())
+                    .name(target.getName())
+                    .githubId(target.getGithubId())
+                    .solvedId(target.getSolvedId())
+                    .githubPlanted(githubPlanted)
+                    .solvedPlanted(solvedPlanted)
+                    .planted(githubPlanted || solvedPlanted);
+
+            if (target.getGroup() != null) {
+                builder.groupId(target.getGroup().getId())
+                       .groupName(target.getGroup().getName());
+            }
+
+            responses.add(builder.build());
+        }
+        return responses;
     }
 
     @Transactional(readOnly = true)
-    public Mono<MonitorTargetDto.DetailResponse> getTargetDetail(String idOrHandle) {
+    public MonitorTargetDto.DetailResponse getTargetDetail(String idOrHandle) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
@@ -121,29 +128,26 @@ public class MonitorTargetService {
                     .orElseThrow(() -> new RuntimeException("대상을 찾을 수 없습니다: " + idOrHandle));
         }
 
-        final MonitorTarget finalTarget = target;
+        Map<String, Object> solvedAcInfo = Collections.emptyMap();
+        List<SolvedGrassData> solvedGrass = Collections.emptyList();
 
-        Mono<Map<String, Object>> solvedAcInfoMono = (finalTarget.getSolvedId() != null && !finalTarget.getSolvedId().isEmpty()) ?
-                externalApiClient.getSolvedAcUserInfo(finalTarget.getSolvedId())
-                        .defaultIfEmpty(Collections.emptyMap()) : Mono.just(Collections.emptyMap());
+        if (target.getSolvedId() != null && !target.getSolvedId().isEmpty()) {
+            solvedAcInfo = externalApiClient.getSolvedAcUserInfo(target.getSolvedId());
+            solvedGrass = externalApiClient.fetchSolvedGrass(target.getSolvedId());
+        }
 
-        Mono<List<SolvedGrassData>> solvedGrassMono = (finalTarget.getSolvedId() != null && !finalTarget.getSolvedId().isEmpty()) ?
-                externalApiClient.fetchSolvedGrass(finalTarget.getSolvedId())
-                        .defaultIfEmpty(Collections.emptyList()) : Mono.just(Collections.emptyList());
-
-        return Mono.zip(solvedAcInfoMono, solvedGrassMono)
-                .map(tuple -> MonitorTargetDto.DetailResponse.builder()
-                        .id(finalTarget.getId())
-                        .name(finalTarget.getName())
-                        .githubId(finalTarget.getGithubId())
-                        .solvedId(finalTarget.getSolvedId())
-                        .solvedAcInfo(tuple.getT1())
-                        .solvedGrass(tuple.getT2())
-                        .build());
+        return MonitorTargetDto.DetailResponse.builder()
+                .id(target.getId())
+                .name(target.getName())
+                .githubId(target.getGithubId())
+                .solvedId(target.getSolvedId())
+                .solvedAcInfo(solvedAcInfo)
+                .solvedGrass(solvedGrass)
+                .build();
     }
 
     @Transactional
-    public Mono<Void> updateTarget(Long id, MonitorTargetDto.Request request) {
+    public void updateTarget(Long id, MonitorTargetDto.Request request) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         String name = request.getName() != null ? request.getName().trim() : "";
         String githubId = normalizeId(request.getGithubId());
@@ -151,55 +155,51 @@ public class MonitorTargetService {
 
         // 최소 하나의 ID는 필수
         if (githubId == null && solvedId == null) {
-            return Mono.error(new IllegalArgumentException("GitHub ID 또는 Solved.ac ID 중 하나는 반드시 입력해야 합니다."));
+            throw new IllegalArgumentException("GitHub ID 또는 Solved.ac ID 중 하나는 반드시 입력해야 합니다.");
         }
 
-        return Mono.fromCallable(() -> monitorTargetRepository.findById(id))
-                .flatMap(optionalTarget -> {
-                    MonitorTarget target = optionalTarget.orElseThrow(() -> new RuntimeException("대상을 찾을 수 없습니다."));
-                    if (!target.getOwner().getEmail().equals(email)) {
-                        return Mono.error(new RuntimeException("수정 권한이 없습니다."));
-                    }
+        MonitorTarget target = monitorTargetRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("대상을 찾을 수 없습니다."));
+        if (!target.getOwner().getEmail().equals(email)) {
+            throw new RuntimeException("수정 권한이 없습니다.");
+        }
 
-                    // 변경된 ID만 유효성 검증
-                    boolean githubChanged = githubId != null
-                            && !githubId.equals(target.getGithubId());
-                    boolean solvedChanged = solvedId != null
-                            && !solvedId.equals(target.getSolvedId());
+        // 변경된 ID만 유효성 검증
+        boolean githubChanged = githubId != null && !githubId.equals(target.getGithubId());
+        boolean solvedChanged = solvedId != null && !solvedId.equals(target.getSolvedId());
 
-                    Mono<Void> githubValidation = githubChanged
-                            ? externalApiClient.validateGithubId(githubId) : Mono.empty();
-                    Mono<Void> solvedValidation = solvedChanged
-                            ? externalApiClient.validateSolvedAcId(solvedId) : Mono.empty();
+        if (githubChanged) {
+            externalApiClient.validateGithubId(githubId);
+        }
+        if (solvedChanged) {
+            externalApiClient.validateSolvedAcId(solvedId);
+        }
 
-                    final String finalGithubId = githubId;
-                    final String finalSolvedId = solvedId;
+        // 그룹 매핑
+        TargetGroup group = null;
+        if (request.getGroupId() != null) {
+            group = targetGroupRepository.findById(request.getGroupId())
+                    .orElseThrow(() -> new RuntimeException("그룹을 찾을 수 없습니다."));
+        }
 
-                    return Mono.when(githubValidation, solvedValidation)
-                            .then(Mono.fromCallable(() -> {
-                                target.setName(name);
-                                target.setGithubId(finalGithubId);
-                                target.setSolvedId(finalSolvedId);
-                                return monitorTargetRepository.save(target);
-                            }))
-                            .doOnSuccess(saved -> evictUserTargetsCache(email))
-                            .then();
-                });
+        target.setName(name);
+        target.setGithubId(githubId);
+        target.setSolvedId(solvedId);
+        target.setGroup(group);
+        monitorTargetRepository.save(target);
+        evictUserTargetsCache(email);
     }
 
     @Transactional
-    public Mono<Void> deleteTarget(Long id) {
+    public void deleteTarget(Long id) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        return Mono.fromCallable(() -> monitorTargetRepository.findById(id))
-                .flatMap(optionalTarget -> {
-                    MonitorTarget target = optionalTarget.orElseThrow(() -> new RuntimeException("대상을 찾을 수 없습니다."));
-                    if (!target.getOwner().getEmail().equals(email)) {
-                        return Mono.error(new RuntimeException("삭제 권한이 없습니다."));
-                    }
-                    monitorTargetRepository.delete(target);
-                    evictUserTargetsCache(email);
-                    return Mono.empty();
-                }).then();
+        MonitorTarget target = monitorTargetRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("대상을 찾을 수 없습니다."));
+        if (!target.getOwner().getEmail().equals(email)) {
+            throw new RuntimeException("삭제 권한이 없습니다.");
+        }
+        monitorTargetRepository.delete(target);
+        evictUserTargetsCache(email);
     }
 
     // ========== Redis 캐시 헬퍼 메서드 ==========
@@ -220,13 +220,22 @@ public class MonitorTargetService {
                 List<Map<String, Object>> rawList = (List<Map<String, Object>>) cached;
                 List<MonitorTarget> targets = new ArrayList<>();
                 for (Map<String, Object> item : rawList) {
-                    MonitorTarget target = MonitorTarget.builder()
+                    MonitorTarget.MonitorTargetBuilder builder = MonitorTarget.builder()
                             .id(item.get("id") instanceof Number ? ((Number) item.get("id")).longValue() : null)
                             .name((String) item.get("name"))
                             .githubId((String) item.get("githubId"))
-                            .solvedId((String) item.get("solvedId"))
-                            .build();
-                    targets.add(target);
+                            .solvedId((String) item.get("solvedId"));
+
+                    // 캐시에서 그룹 정보 복원
+                    if (item.get("groupId") != null) {
+                        TargetGroup cachedGroup = TargetGroup.builder()
+                                .id(item.get("groupId") instanceof Number ? ((Number) item.get("groupId")).longValue() : null)
+                                .name((String) item.get("groupName"))
+                                .build();
+                        builder.group(cachedGroup);
+                    }
+
+                    targets.add(builder.build());
                 }
                 return targets;
             }
@@ -247,6 +256,10 @@ public class MonitorTargetService {
                 item.put("name", t.getName());
                 item.put("githubId", t.getGithubId());
                 item.put("solvedId", t.getSolvedId());
+                if (t.getGroup() != null) {
+                    item.put("groupId", t.getGroup().getId());
+                    item.put("groupName", t.getGroup().getName());
+                }
                 cacheData.add(item);
             }
             redisTemplate.opsForValue().set(key, cacheData, USER_TARGETS_TTL_MINUTES, TimeUnit.MINUTES);

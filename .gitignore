@@ -23,6 +23,7 @@ Thumbs.db
 /backend/.gradle/
 /backend/build/
 /backend/out/
+/backend/bin/
 
 # Gradle 래퍼 (팀 프로젝트라면 공유하는 것이 원칙이나, 필요 시 제외)
 /backend/gradle/wrapper/gradle-wrapper.jar

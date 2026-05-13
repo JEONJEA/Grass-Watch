@@ -16,6 +16,7 @@ public class MonitorTargetDto {
         private String name;
         private String githubId;
         private String solvedId;
+        private Long groupId;
     }
 
     @Getter
@@ -31,6 +32,8 @@ public class MonitorTargetDto {
         private boolean planted; // 둘 중 하나라도 잔디를 심었으면 true (하위호환)
         private boolean githubPlanted; // GitHub 잔디 여부
         private boolean solvedPlanted; // Solved.ac 잔디 여부
+        private Long groupId;
+        private String groupName;
     }
 
     @Getter
