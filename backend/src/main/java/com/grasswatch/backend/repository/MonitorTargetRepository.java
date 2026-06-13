@@ -9,11 +9,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface MonitorTargetRepository extends JpaRepository<MonitorTarget, Long> {
     List<MonitorTarget> findAllByOwner(User owner);
     List<MonitorTarget> findAllByOwnerOrderByIdAsc(User owner);
-    java.util.Optional<MonitorTarget> findByOwnerAndGithubId(User owner, String githubId);
+    Optional<MonitorTarget> findByIdAndOwner(Long id, User owner);
+    Optional<MonitorTarget> findByOwnerAndGithubId(User owner, String githubId);
 
     long countByGroup(TargetGroup group);
 

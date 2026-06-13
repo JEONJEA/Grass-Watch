@@ -119,7 +119,7 @@ public class MonitorTargetService {
         MonitorTarget target = null;
         try {
             Long numericId = Long.parseLong(idOrHandle);
-            target = monitorTargetRepository.findById(numericId).orElse(null);
+            target = monitorTargetRepository.findByIdAndOwner(numericId, user).orElse(null);
         } catch (NumberFormatException ignored) {
         }
 
