@@ -26,7 +26,7 @@ public class AuthService {
     @Transactional
     public void signup(AuthDto.SignupRequest request) {
         if (userRepository.findByEmail(request.getEmail()).isPresent()) {
-            throw new RuntimeException("이미 가입되어 있는 유저입니다.");
+            throw new IllegalArgumentException("이미 가입되어 있는 유저입니다.");
         }
 
         User user = User.builder()

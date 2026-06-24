@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
 
 @Slf4j
 @Service
@@ -88,10 +89,10 @@ public class TargetGroupService {
         }
 
         TargetGroup group = targetGroupRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("그룹을 찾을 수 없습니다."));
+                .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
 
         if (!group.getOwner().getEmail().equals(email)) {
-            throw new RuntimeException("수정 권한이 없습니다.");
+            throw new SecurityException("수정 권한이 없습니다.");
         }
 
         User user = findUserByEmail(email);
@@ -111,10 +112,10 @@ public class TargetGroupService {
     public void deleteGroup(Long id) {
         String email = getCurrentEmail();
         TargetGroup group = targetGroupRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("그룹을 찾을 수 없습니다."));
+                .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
 
         if (!group.getOwner().getEmail().equals(email)) {
-            throw new RuntimeException("삭제 권한이 없습니다.");
+            throw new SecurityException("삭제 권한이 없습니다.");
         }
 
         // 소속 타겟들의 그룹을 null로 해제
@@ -132,7 +133,7 @@ public class TargetGroupService {
 
     private User findUserByEmail(String email) {
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
     }
 
     private void evictUserTargetsCache(String email) {
