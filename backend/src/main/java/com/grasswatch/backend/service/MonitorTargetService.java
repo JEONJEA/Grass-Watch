@@ -36,7 +36,7 @@ public class MonitorTargetService {
 
     @Transactional
     public void addTarget(MonitorTargetDto.Request request) {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        String email = getCurrentEmail();
         String name = request.getName() != null ? request.getName().trim() : "";
         String githubId = normalizeId(request.getGithubId());
         String solvedId = normalizeId(request.getSolvedId());
@@ -76,10 +76,9 @@ public class MonitorTargetService {
         evictUserTargetsCache(email);
     }
 
-
     @Transactional(readOnly = true)
     public List<MonitorTargetDto.Response> getTargets() {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        String email = getCurrentEmail();
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
 
@@ -112,10 +111,9 @@ public class MonitorTargetService {
         return responses;
     }
 
-
     @Transactional(readOnly = true)
     public MonitorTargetDto.DetailResponse getTargetDetail(String idOrHandle) {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        String email = getCurrentEmail();
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
 
@@ -126,7 +124,6 @@ public class MonitorTargetService {
         } catch (NumberFormatException ignored) {
         }
 
-        
         if (target == null) {
             target = monitorTargetRepository.findByOwnerAndGithubId(user, idOrHandle)
                     .orElseThrow(() -> new NoSuchElementException("대상을 찾을 수 없습니다: " + idOrHandle));
@@ -152,7 +149,7 @@ public class MonitorTargetService {
 
     @Transactional
     public void updateTarget(Long id, MonitorTargetDto.Request request) {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        String email = getCurrentEmail();
         String name = request.getName() != null ? request.getName().trim() : "";
         String githubId = normalizeId(request.getGithubId());
         String solvedId = normalizeId(request.getSolvedId());
@@ -162,10 +159,9 @@ public class MonitorTargetService {
             throw new IllegalArgumentException("GitHub ID 또는 Solved.ac ID 중 하나는 반드시 입력해야 합니다.");
         }
 
-        
         MonitorTarget target = monitorTargetRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("대상을 찾을 수 없습니다."));
-        
+
         if (!target.getOwner().getEmail().equals(email)) {
             throw new SecurityException("수정 권한이 없습니다.");
         }
@@ -183,7 +179,6 @@ public class MonitorTargetService {
 
         // 그룹 매핑
         TargetGroup group = null;
-        
         if (request.getGroupId() != null) {
             group = targetGroupRepository.findById(request.getGroupId())
                     .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
@@ -199,7 +194,7 @@ public class MonitorTargetService {
 
     @Transactional
     public void deleteTarget(Long id) {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        String email = getCurrentEmail();
         MonitorTarget target = monitorTargetRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("대상을 찾을 수 없습니다."));
         if (!target.getOwner().getEmail().equals(email)) {
@@ -210,6 +205,10 @@ public class MonitorTargetService {
     }
 
     // ========== Redis 캐시 헬퍼 메서드 ==========
+
+    private String getCurrentEmail() {
+        return SecurityContextHolder.getContext().getAuthentication().getName();
+    }
 
     /**
      * Redis에서 타겟 목록을 조회하고, 없으면 DB에서 가져와 캐싱합니다. (Look-aside)
