@@ -47,7 +47,7 @@ public class MonitorTargetService {
         }
 
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
 
         // ID 유효성 검증
         if (githubId != null) {
@@ -59,9 +59,10 @@ public class MonitorTargetService {
 
         // 그룹 매핑
         TargetGroup group = null;
+        // TODO : groupId가 현재 로그인한 사용자의 그룹인지 확인하지 않음
         if (request.getGroupId() != null) {
             group = targetGroupRepository.findById(request.getGroupId())
-                    .orElseThrow(() -> new RuntimeException("그룹을 찾을 수 없습니다."));
+                    .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
         }
 
         MonitorTarget target = MonitorTarget.builder()
@@ -75,11 +76,12 @@ public class MonitorTargetService {
         evictUserTargetsCache(email);
     }
 
+
     @Transactional(readOnly = true)
     public List<MonitorTargetDto.Response> getTargets() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
 
         // Layer 2: DB 타겟 목록을 Redis에서 우선 조회 (Look-aside)
         List<MonitorTarget> targets = getTargetsFromCacheOrDb(email, user);
@@ -110,11 +112,12 @@ public class MonitorTargetService {
         return responses;
     }
 
+
     @Transactional(readOnly = true)
     public MonitorTargetDto.DetailResponse getTargetDetail(String idOrHandle) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
 
         MonitorTarget target = null;
         try {
@@ -123,9 +126,10 @@ public class MonitorTargetService {
         } catch (NumberFormatException ignored) {
         }
 
+        
         if (target == null) {
             target = monitorTargetRepository.findByOwnerAndGithubId(user, idOrHandle)
-                    .orElseThrow(() -> new RuntimeException("대상을 찾을 수 없습니다: " + idOrHandle));
+                    .orElseThrow(() -> new NoSuchElementException("대상을 찾을 수 없습니다: " + idOrHandle));
         }
 
         Map<String, Object> solvedAcInfo = Collections.emptyMap();
@@ -158,10 +162,12 @@ public class MonitorTargetService {
             throw new IllegalArgumentException("GitHub ID 또는 Solved.ac ID 중 하나는 반드시 입력해야 합니다.");
         }
 
+        
         MonitorTarget target = monitorTargetRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("대상을 찾을 수 없습니다."));
+                .orElseThrow(() -> new NoSuchElementException("대상을 찾을 수 없습니다."));
+        
         if (!target.getOwner().getEmail().equals(email)) {
-            throw new RuntimeException("수정 권한이 없습니다.");
+            throw new SecurityException("수정 권한이 없습니다.");
         }
 
         // 변경된 ID만 유효성 검증
@@ -177,9 +183,10 @@ public class MonitorTargetService {
 
         // 그룹 매핑
         TargetGroup group = null;
+        
         if (request.getGroupId() != null) {
             group = targetGroupRepository.findById(request.getGroupId())
-                    .orElseThrow(() -> new RuntimeException("그룹을 찾을 수 없습니다."));
+                    .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
         }
 
         target.setName(name);
@@ -194,9 +201,9 @@ public class MonitorTargetService {
     public void deleteTarget(Long id) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         MonitorTarget target = monitorTargetRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("대상을 찾을 수 없습니다."));
+                .orElseThrow(() -> new NoSuchElementException("대상을 찾을 수 없습니다."));
         if (!target.getOwner().getEmail().equals(email)) {
-            throw new RuntimeException("삭제 권한이 없습니다.");
+            throw new SecurityException("삭제 권한이 없습니다.");
         }
         monitorTargetRepository.delete(target);
         evictUserTargetsCache(email);
