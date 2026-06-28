@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.time.LocalDate;
@@ -262,18 +263,14 @@ public class ExternalApiClient {
                     .uri(url)
                     .header("User-Agent", "GrassWatch-Backend")
                     .retrieve()
-                    .onStatus(status -> status.value() == 404,
-                            response -> {
-                                throw new RuntimeException("존재하지 않는 GitHub ID입니다: " + githubId);
-                            })
+                    .onStatus(status -> status.is4xxClientError(),
+                            response -> Mono.error(new IllegalArgumentException("존재하지 않는 GitHub ID입니다: " + githubId)))
                     .bodyToMono(String.class)
                     .subscribeOn(Schedulers.boundedElastic())
                     .block();
+        } catch (IllegalArgumentException e) {
+            throw e;
         } catch (RuntimeException e) {
-            if (e.getMessage() != null && e.getMessage().contains("존재하지 않는")) {
-                throw e;
-            }
-            // 403 Rate Limit 등은 검증 스킵
             log.warn("GitHub ID 검증 중 비치명적 오류 (ID: {}): {}", githubId, e.getMessage());
         }
     }
@@ -288,9 +285,7 @@ public class ExternalApiClient {
                     .uri(url)
                     .retrieve()
                     .onStatus(status -> status.is4xxClientError(),
-                            response -> {
-                                throw new RuntimeException("존재하지 않는 Solved.ac ID입니다: " + solvedId);
-                            })
+                            response -> Mono.error(new IllegalArgumentException("존재하지 않는 Solved.ac ID입니다: " + solvedId)))
                     .bodyToMono(String.class)
                     .subscribeOn(Schedulers.boundedElastic())
                     .block();

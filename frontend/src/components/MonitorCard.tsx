@@ -24,7 +24,7 @@ export default function MonitorCard({ id, name, githubId, solvedId, planted, git
         >
             <div className="p-5">
                 <div className="flex justify-between items-start mb-3">
-                    <Link href={`/user/${githubId || id}`} className="flex-1">
+                    <Link href={`/user/${id}`} className="flex-1">
                         <div className="flex items-center space-x-2 mb-2">
                             <h3 className="text-lg font-bold text-gray-900 group-hover:text-green-700 transition-colors">{name}</h3>
                             <ExternalLink className="h-3.5 w-3.5 text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -105,4 +105,3 @@ export default function MonitorCard({ id, name, githubId, solvedId, planted, git
         </div>
     );
 }
-

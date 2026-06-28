@@ -96,7 +96,7 @@ public class TargetGroupService {
         }
 
         User user = findUserByEmail(email);
-        if (targetGroupRepository.existsByOwnerAndName(user, name)) {
+        if (targetGroupRepository.existsByOwnerAndNameAndIdNot(user, name, id)) {
             throw new IllegalArgumentException("이미 동일한 이름의 그룹이 존재합니다: " + name);
         }
 

@@ -9,4 +9,5 @@ import java.util.List;
 public interface TargetGroupRepository extends JpaRepository<TargetGroup, Long> {
     List<TargetGroup> findAllByOwnerOrderByIdAsc(User owner);
     boolean existsByOwnerAndName(User owner, String name);
+    boolean existsByOwnerAndNameAndIdNot(User owner, String name, Long id);
 }
