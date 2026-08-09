@@ -1,33 +1,76 @@
 import http from 'k6/http';
-import { check, sleep } from 'k6';
+import { check, fail, sleep } from 'k6';
 
-// 테스트 옵션 설정
-export let options = {
-    vus: 50,         // 50명의 가상 사용자(Virtual Users)가 동시에 접속
-    duration: '30s', // 30초 동안 지속적으로 요청 전송
+const baseUrl = __ENV.K6_BASE_URL || 'http://localhost:8081';
+const email = __ENV.K6_EMAIL;
+const password = __ENV.K6_PASSWORD;
+const profileName = __ENV.K6_PROFILE || 'load';
+
+const profiles = {
+    single: { vus: 1, iterations: 1 },
+    smoke: { vus: 1, duration: '10s' },
+    load: {
+        stages: [
+            { duration: '30s', target: 10 },
+            { duration: '60s', target: 50 },
+            { duration: '30s', target: 0 },
+        ],
+    },
+    spike: {
+        stages: [
+            { duration: '15s', target: 10 },
+            { duration: '15s', target: 100 },
+            { duration: '30s', target: 100 },
+            { duration: '15s', target: 0 },
+        ],
+    },
 };
 
-export default function () {
-    // 💡 변경 필요: 실제 실행 중인 백엔드 URL과 엔드포인트
-    const url = 'http://localhost:8080/api/targets';
+export const options = {
+    ...(profiles[profileName] || profiles.load),
+    thresholds: {
+        http_req_failed: ['rate<0.01'],
+        checks: ['rate>0.99'],
+        'http_req_duration{endpoint:targets}': ['p(95)<500', 'p(99)<1000'],
+    },
+};
 
-    // 💡 변경 필요: 백엔드 API가 JWT 로그인을 요구할 경우, 
-    // 브라우저 개발자 도구나 Postman에서 발급받은 유효한 토큰(Bearer)을 여기에 넣어야 합니다.
-    const params = {
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJsb2FkdGVzdEB0ZXN0LmNvbSIsImF1dGgiOiJST0xFX1VTRVIiLCJleHAiOjE3NzY2NzE0NjN9.osr4m1ASkoOfKL-jxhsgR3lzXSiNANqek8gRLxYADUNCpiOn5e0TnxRTMUrZPwJoeAt_9ihHM9RNa1Rl0f0gXQ'
-        },
-    };
+export function setup() {
+    if (!email || !password) {
+        fail('K6_EMAIL and K6_PASSWORD must be provided');
+    }
 
-    // GET 요청
-    let res = http.get(url, params);
+    const response = http.post(
+        `${baseUrl}/api/auth/login`,
+        JSON.stringify({ email, password }),
+        { headers: { 'Content-Type': 'application/json' } },
+    );
 
-    // 응답 검증 (200 OK가 떨어져야 정상 처리된 것으로 간주)
-    check(res, {
-        'is status 200': (r) => r.status === 200,
+    const loginOk = check(response, {
+        'login status is 200': (r) => r.status === 200,
+        'login token exists': (r) => Boolean(r.json('token')),
     });
 
-    // 사용자 요청 간의 딜레이 (0.1초)
+    if (!loginOk) {
+        fail(`Login failed with status ${response.status}`);
+    }
+
+    return { token: response.json('token') };
+}
+
+export default function (data) {
+    const response = http.get(`${baseUrl}/api/targets`, {
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${data.token}`,
+        },
+        tags: { endpoint: 'targets' },
+    });
+
+    check(response, {
+        'targets status is 200': (r) => r.status === 200,
+        'targets response is an array': (r) => Array.isArray(r.json()),
+    });
+
     sleep(0.1);
 }
