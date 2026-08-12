@@ -3,90 +3,181 @@ name: CI/CD Pipeline
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: grass-watch-production
+  cancel-in-progress: false
+
 jobs:
   build-and-push:
     name: Build & Push Docker Images
     runs-on: ubuntu-latest
     steps:
-      - name: 저장소 체크아웃 (Code Checkout)
+      - name: Validate required secrets
+        env:
+          DB_ROOT_PASSWORD: ${{ secrets.DB_ROOT_PASSWORD }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          NEXT_PUBLIC_API_URL: http://${{ secrets.SERVER_IP }}:8080
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          set -euo pipefail
+          for name in DB_ROOT_PASSWORD DB_USERNAME DB_PASSWORD JWT_SECRET NEXT_PUBLIC_API_URL DOCKERHUB_USERNAME; do
+            eval "value=\${$name}"
+            if [ -z "$value" ]; then
+              echo "Required secret is missing: $name" >&2
+              exit 1
+            fi
+          done
+
+          case "$DB_USERNAME" in
+            *[!A-Za-z0-9_]*|'') echo "DB_USERNAME must contain only letters, digits, and underscores." >&2; exit 1 ;;
+          esac
+          case "$DB_PASSWORD$DB_ROOT_PASSWORD" in
+            *[!A-Za-z0-9]*|'') echo "Database passwords must be alphanumeric for the rotation workflow." >&2; exit 1 ;;
+          esac
+          case "$JWT_SECRET" in
+            *[!A-Za-z0-9+/=]*|'') echo "JWT_SECRET must contain only Base64 characters." >&2; exit 1 ;;
+          esac
+          case "$NEXT_PUBLIC_API_URL" in
+            *[[:space:]]*|'') echo "NEXT_PUBLIC_API_URL must not contain whitespace." >&2; exit 1 ;;
+            http://*|https://*) ;;
+            *) echo "NEXT_PUBLIC_API_URL must be an HTTP(S) URL." >&2; exit 1 ;;
+          esac
+
+          jwt_bytes=$(printf '%s' "$JWT_SECRET" | base64 --decode 2>/dev/null | wc -c | tr -d ' ')
+          if [ "$jwt_bytes" -lt 32 ]; then
+            echo "JWT_SECRET must be valid Base64 and decode to at least 32 bytes." >&2
+            exit 1
+          fi
+
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Docker Hub 로그인
+      - name: Log in to Docker Hub
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Backend 이미지 빌드 및 푸시
+      - name: Build and push backend image
         uses: docker/build-push-action@v6
         with:
           context: ./backend
           file: ./backend/Dockerfile
           push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:latest
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:latest
 
-      - name: Frontend 이미지 빌드 및 푸시
+      - name: Build and push frontend image
         uses: docker/build-push-action@v6
         with:
           context: ./frontend
           file: ./frontend/Dockerfile
           push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:latest
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:latest
           build-args: |
-            NEXT_PUBLIC_API_URL=http://${{ secrets.SERVER_IP }}:8080
+            NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }}
 
   deploy:
     name: Deploy to Server
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:
-      - name: 저장소 체크아웃
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: 인프라 파일 원격 전송 (scp)
+      - name: Copy Compose file
         uses: appleboy/scp-action@v0.1.4
         with:
           host: ${{ secrets.SERVER_IP }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          source: "docker-compose.yml"
-          target: "grass_watch"
+          source: docker-compose.yml
+          target: grass_watch
 
-      - name: 서버 SSH 접속 및 롤링 배포 (Rolling Deploy)
+      - name: Deploy project containers
         uses: appleboy/ssh-action@v0.1.10
+        env:
+          DB_ROOT_PASSWORD: ${{ secrets.DB_ROOT_PASSWORD }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          NEXT_PUBLIC_API_URL: http://${{ secrets.SERVER_IP }}:8080
+          BACKEND_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:${{ github.sha }}
+          FRONTEND_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:${{ github.sha }}
         with:
           host: ${{ secrets.SERVER_IP }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
+          envs: DB_ROOT_PASSWORD,DB_USERNAME,DB_PASSWORD,JWT_SECRET,NEXT_PUBLIC_API_URL,BACKEND_IMAGE,FRONTEND_IMAGE
+          script_stop: true
           script: |
-            set -e
-            echo "🚀 배포 서버에 성공적으로 접속했습니다!"
-            
-            # 서버 내부 프로젝트 폴더로 이동 (이제 파일이 미리 도착해있음)
+            set -eu
             cd ~/grass_watch
+            umask 077
+            if [ ! -f .credentials-rotated ]; then
+              echo "Initial credential rotation has not completed. Run the rotation workflow first." >&2
+              exit 1
+            fi
 
-            # 혹시 모를 로컬 환경변수용 .env 파일 생성 (비밀번호 등)
-            # 주의: MySQL 비밀번호 등은 임의로 작성되었으니, 서버 환경에 맞춰 수정 가능합니다.
-            echo "DB_USERNAME=user" > .env
-            echo "DB_PASSWORD=password" >> .env
-            echo "JWT_SECRET=Z3Jhc3N3YXRjaHByb2R1Y3Rpb25zZWNyZXRrZXlhdGxlYXN0MzJieXRlcyE=" >> .env
+            env_tmp=".env.tmp.$$"
+            trap 'rm -f "$env_tmp"' EXIT
+            printf 'DB_ROOT_PASSWORD=%s\n' "$DB_ROOT_PASSWORD" > "$env_tmp"
+            printf 'DB_USERNAME=%s\n' "$DB_USERNAME" >> "$env_tmp"
+            printf 'DB_PASSWORD=%s\n' "$DB_PASSWORD" >> "$env_tmp"
+            printf 'JWT_SECRET=%s\n' "$JWT_SECRET" >> "$env_tmp"
+            printf 'NEXT_PUBLIC_API_URL=%s\n' "$NEXT_PUBLIC_API_URL" >> "$env_tmp"
+            printf 'BACKEND_IMAGE=%s\n' "$BACKEND_IMAGE" >> "$env_tmp"
+            printf 'FRONTEND_IMAGE=%s\n' "$FRONTEND_IMAGE" >> "$env_tmp"
+            chmod 600 "$env_tmp"
+            mv "$env_tmp" .env
+            trap - EXIT
 
-            # Docker Compose를 통한 롤링 업데이트
-            echo "📦 최신 도커 이미지를 당겨옵니다 (Pulling...)"
-            # Dockerhub Username을 치환해서 Pull
-            sed -i "s|jeonjea/my-project-back-api:1.0|${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:latest|g" docker-compose.yml
-            sed -i "s|jeonejea/my-project-front-web:1.0|${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:latest|g" docker-compose.yml
-            
-            # 구형(v1)이 남긴 좀비 컨테이너 강제 청소
-            echo "🧹 기존 컨테이너를 정리합니다..."
-            sudo docker compose down --remove-orphans || true
-            sudo docker rm -f $(sudo docker ps -aq) 2>/dev/null || true
-
+            sudo docker compose config --quiet
             sudo docker compose pull
+            sudo docker compose up -d --remove-orphans
 
-            echo "🔄 최신 컨테이너로 띄웁니다..."
-            sudo docker compose up -d
+            sudo docker exec -e "MYSQL_PWD=$DB_PASSWORD" grass_watch_db \
+              mysql -h 127.0.0.1 -u "$DB_USERNAME" grass_watch -e "SELECT 1;" >/dev/null
 
-            # 불필요하게 남아있는 과거 도커 쓰레기 이미지 파일 청소
-            sudo docker image prune -f
-            echo "✅ 배포가 완료되었습니다!"
+            backend_ready=false
+            for attempt in $(seq 1 60); do
+              status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/targets || true)
+              if [ "$status" = "200" ] || [ "$status" = "401" ] || [ "$status" = "403" ]; then
+                backend_ready=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$backend_ready" != "true" ]; then
+              echo "Backend did not become ready." >&2
+              sudo docker compose ps
+              sudo docker compose logs --tail 100 backend
+              exit 1
+            fi
+
+            frontend_ready=false
+            for attempt in $(seq 1 30); do
+              status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/ || true)
+              if [ "$status" = "200" ]; then
+                frontend_ready=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$frontend_ready" != "true" ]; then
+              echo "Frontend did not become ready." >&2
+              sudo docker compose ps
+              sudo docker compose logs --tail 100 frontend
+              exit 1
+            fi
+
+            sudo docker compose ps
+            echo "Deployment completed without touching unrelated containers."

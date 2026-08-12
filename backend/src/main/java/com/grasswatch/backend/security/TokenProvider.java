@@ -32,13 +32,29 @@ public class TokenProvider implements InitializingBean {
             @Value("${jwt.secret}") String secret,
             @Value("${jwt.token-validity-in-seconds}") long tokenValidityInSeconds) {
         this.secret = secret;
-        this.tokenValidityInMilliseconds = tokenValidityInSeconds * 1000;
+        if (tokenValidityInSeconds <= 0) {
+            throw new IllegalStateException("JWT token validity must be greater than zero.");
+        }
+        try {
+            this.tokenValidityInMilliseconds = Math.multiplyExact(tokenValidityInSeconds, 1000L);
+        } catch (ArithmeticException e) {
+            throw new IllegalStateException("JWT token validity is too large.", e);
+        }
     }
 
     @Override
     public void afterPropertiesSet() {
-        byte[] keyBytes = Decoders.BASE64.decode(secret);
-        this.key = Keys.hmacShaKeyFor(keyBytes);
+        try {
+            byte[] keyBytes = Decoders.BASE64.decode(secret);
+            if (keyBytes.length < 32) {
+                throw new IllegalStateException("JWT_SECRET must decode to at least 32 bytes.");
+            }
+            this.key = Keys.hmacShaKeyFor(keyBytes);
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("JWT_SECRET must be valid Base64.", e);
+        }
     }
 
     public String createToken(Authentication authentication) {
@@ -53,6 +69,7 @@ public class TokenProvider implements InitializingBean {
                 .subject(authentication.getName())
                 .claim(AUTHORITIES_KEY, authorities)
                 .signWith(key)
+                .issuedAt(new Date(now))
                 .expiration(validity)
                 .compact();
     }

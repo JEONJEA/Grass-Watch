@@ -69,6 +69,10 @@ auto.cnf
 .env.local
 .env.production
 .env.*.local
+.env.tmp.*
+.env.pre-rotation.*
+.docker-compose.pre-rotation.*.yml
+.credentials-rotated
 
 *.key
 *.pem

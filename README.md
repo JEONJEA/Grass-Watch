@@ -1,87 +1,95 @@
 # grass_watch 🌿
 
-**grass_watch**는 타인의 GitHub 및 Solved.ac 잔디(활동 상태)를 실시간으로 모니터링하여 시각적으로 보여주는 웹 애플리케이션입니다.
+타인의 GitHub 및 Solved.ac 활동 상태를 모니터링하고 시각화하는 웹 애플리케이션입니다.
 
-## 🚀 주요 기능
-- **실시간 잔디 모니터링**: 등록된 유저들의 오늘 활동 여부를 대시보드에서 한눈에 확인 (Glow 효과).
-- **상세 페이지 시각화**: 
-  - `react-github-calendar`를 이용한 최근 1년 GitHub 기여도 확인.
-  - Solved.ac 스트릭 및 티어 정보 시각화.
-- **ID 유효성 검증**: 존재하지 않는 GitHub/Solved.ac ID 등록 방지.
-- **JWT 보안**: Spring Security와 JWT를 이용한 안전한 회원 정보 관리.
+## 주요 기능
 
-## 🛠 기술 스택
-- **Backend**: Spring Boot 3.2, Spring Security, Spring Data JPA, MySQL
-- **Frontend**: Next.js 14, Tailwind CSS, Lucide React, Framer Motion
-- **Infrastructure**: Docker, Docker Compose
+- 등록된 사용자의 오늘 GitHub/Solved.ac 활동 조회
+- 최근 1년 GitHub 및 Solved.ac 잔디 시각화
+- GitHub/Solved.ac ID 유효성 검사
+- JWT 기반 인증
+- 모니터링 대상 그룹 관리
 
-## ⚙️ 실행 방법
+## 기술 스택
 
-### 1. 인프라 설정 (MySQL)
-브라우저/터미널에서 `mysql` 포트 충돌이 없는지 확인한 후 실행하세요. (현재 포트는 `3307`로 설정되어 있습니다.)
+- Backend: Spring Boot 3.2, Spring Security, Spring Data JPA, MySQL, Redis
+- Frontend: Next.js 14, Tailwind CSS, Framer Motion
+- Infrastructure: Docker Compose, GitHub Actions
+
+## 로컬 실행
+
+1. 환경 파일을 만듭니다.
+
 ```bash
-docker-compose up -d
+cp .env.example .env
 ```
 
-### 2. 백엔드(Backend) 실행
-`backend` 폴더로 이동하여 실행합니다.
+2. `.env`의 모든 placeholder를 실제 로컬 전용 값으로 교체합니다. DB 비밀번호는 영문·숫자만 사용하고, JWT 키는 Base64 디코딩 후 32바이트 이상이어야 합니다.
+
 ```bash
-cd backend
-./gradlew bootRun
+openssl rand -hex 32       # DB_PASSWORD와 DB_ROOT_PASSWORD를 각각 생성
+openssl rand -base64 48    # JWT_SECRET 생성
 ```
 
-### 3. 프론트엔드(Frontend) 실행
-`frontend` 폴더로 이동하여 실행합니다.
+3. 전체 스택을 실행합니다.
+
 ```bash
-cd frontend
-npm install
-npm run dev
+docker compose up -d
+docker compose ps
 ```
 
-## 📂 프로젝트 구조
-- `backend/`: Spring Boot 프로젝트 소스 코드
-- `frontend/`: Next.js 프로젝트 소스 코드
-- `docker-compose.yml`: MySQL DB 설정 파일
+- Frontend: http://localhost:3000
+- Backend: http://localhost:8080
+- MySQL host port: 3307
+- Redis host port: 6379
 
+백엔드만 IDE에서 실행할 때도 `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` 환경변수가 필요합니다. 기본 JDBC 주소는 로컬 Compose와 같은 `localhost:3307/grass_watch`입니다.
 
-## How to Run
-- 이 프로젝트를 가장 빨리 실행하는 방법입니다. 아래 내용을 docker-compose.yml로 저장하고 실행하세요.
+## 테스트 Compose
 
-### 1. docker-compose.yml 작성
-```yaml
-services:
-  db:
-    image: mysql:8.0
-    container_name: grass_watch_db_test
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: grass_watch
-      MYSQL_USER: user
-      MYSQL_PASSWORD: password
-    ports:
-      - "3307:3306"
-    volumes:
-      - ./mysql-test-data:/var/lib/mysql
+테스트 스택도 비밀값을 명시적으로 요구합니다.
 
-  backend:
-    image: jeonjea/my-project-back-api:1.0
-    ports:
-      - "8081:8080"
-    depends_on:
-      - db
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/grass_watch
-      SPRING_DATASOURCE_USERNAME: user
-      SPRING_DATASOURCE_PASSWORD: password
-
-  frontend:
-    image: jeonjea/my-project-front-web:1.0
-    ports:
-      - "3001:3000"
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8081
-```
-### 2. bash에서 실행
 ```bash
-docker-compose up -d
+export DB_ROOT_PASSWORD="testrootpassword123"
+export DB_USERNAME="grass_watch_test"
+export DB_PASSWORD="testapppassword123"
+export JWT_SECRET="$(openssl rand -base64 48)"
+docker compose -f docker-compose.test.yml up -d --build --wait
 ```
+
+## 운영 비밀값
+
+운영 배포에는 다음 GitHub Actions Secrets가 필요합니다.
+
+- `DB_ROOT_PASSWORD`: 새 MySQL root 비밀번호
+- `DB_USERNAME`: 기존 사용자와 다른 새 애플리케이션 DB 사용자
+- `DB_PASSWORD`: 새 애플리케이션 DB 비밀번호
+- `JWT_SECRET`: 새 Base64 JWT 서명 키
+- `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`
+- `SERVER_IP`, `SERVER_USER`, `SERVER_SSH_KEY`
+
+값은 워크플로 로그나 저장소 파일에 직접 기록하지 않습니다. 서버의 `.env`는 권한 `600`으로 생성됩니다.
+
+## 최초 운영 로테이션
+
+공개된 이전 JWT 키와 DB 자격증명은 폐기 대상입니다.
+
+1. 위 Secrets를 모두 새 값으로 설정합니다.
+2. `DB_USERNAME`은 기존 운영 사용자와 다른 이름으로 설정합니다.
+3. `Rotate Production JWT and Database Credentials` 워크플로를 실행합니다.
+4. 확인 입력에 정확히 `ROTATE`를 입력합니다.
+5. 성공 로그와 서비스 상태를 확인합니다.
+
+로테이션은 다음 순서로 진행됩니다.
+
+1. 새 DB 사용자를 생성하고 `grass_watch` DB에만 권한을 부여합니다.
+2. 새 사용자로 실제 DB 연결을 확인합니다.
+3. 새 DB/JWT 값으로 백엔드를 재기동합니다.
+4. 백엔드 준비 상태를 확인한 뒤 기존 DB 사용자를 삭제하고 root 비밀번호를 교체합니다.
+5. 전체 Compose 상태를 다시 검증합니다.
+
+JWT 키는 즉시 교체되므로 기존 로그인 토큰은 전부 무효화되고 사용자는 다시 로그인해야 합니다.
+
+## 일반 배포
+
+최초 로테이션이 끝난 뒤에는 `CI/CD Pipeline` 워크플로를 사용합니다. 배포는 Grass Watch Compose 리소스만 갱신하며 서버의 다른 Docker 컨테이너를 삭제하지 않습니다. 이미지에는 `latest`와 Git commit SHA 태그가 함께 생성되고 실제 배포에는 SHA 태그가 사용됩니다.

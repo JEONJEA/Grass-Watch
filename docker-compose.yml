@@ -2,12 +2,12 @@ services:
   db:
     image: mysql:8.0
     container_name: grass_watch_db
-    restart: always
+    restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD is required}
       MYSQL_DATABASE: grass_watch
-      MYSQL_USER: user
-      MYSQL_PASSWORD: password
+      MYSQL_USER: ${DB_USERNAME:?DB_USERNAME is required}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
     ports:
       - "3307:3306"
     volumes:
@@ -16,42 +16,48 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysql -h localhost -u root --silent --execute 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   redis:
     image: redis:7-alpine
     container_name: grass_watch_redis
-    restart: always
+    restart: unless-stopped
     ports:
       - "6379:6379"
 
   backend:
-    # build:
-    #   context: ./backend
-    #   dockerfile: Dockerfile
-    image: jeonjea/my-project-back-api:1.0
+    image: ${BACKEND_IMAGE:-jeonjea/my-project-back-api:latest}
     container_name: grass_watch_backend
-    restart: always
+    restart: unless-stopped
     ports:
       - "8080:8080"
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/grass_watch  # DB 연결
-      SPRING_DATASOURCE_USERNAME: user
-      SPRING_DATASOURCE_PASSWORD: password
-      REDIS_HOST: redis  # Docker 내부 네트워크에서 Redis 연결
-    env_file:
-      - .env
+      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/grass_watch
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
 
   frontend:
-    # build:
-    #   context: ./frontend
-    #   dockerfile: Dockerfile
-    image: jeonejea/my-project-front-web:1.0
+    image: ${FRONTEND_IMAGE:-jeonjea/my-project-front-web:latest}
     container_name: grass_watch_frontend
-    restart: always
+    restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8080  # 백엔드 API URL (프론트엔드에서 사용)
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
