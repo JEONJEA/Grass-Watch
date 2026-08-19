@@ -15,15 +15,17 @@ public class MonitorTarget {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 100)
     private String name;
 
+    @Column(length = 39)
     private String githubId;
 
+    @Column(length = 50)
     private String solvedId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
+    @JoinColumn(name = "user_id", nullable = false)
     private User owner;
 
     @ManyToOne(fetch = FetchType.LAZY)

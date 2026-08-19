@@ -1,6 +1,6 @@
 services:
   db:
-    image: mysql:8.0
+    image: ${MYSQL_IMAGE:?MYSQL_IMAGE is required after a reviewed MySQL upgrade plan}
     container_name: grass_watch_db
     restart: unless-stopped
     environment:
@@ -8,56 +8,117 @@ services:
       MYSQL_DATABASE: grass_watch
       MYSQL_USER: ${DB_USERNAME:?DB_USERNAME is required}
       MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
-    ports:
-      - "3307:3306"
     volumes:
       - ./mysql-data:/var/lib/mysql
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
-      - --default-authentication-plugin=mysql_native_password
     healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysql -h localhost -u root --silent --execute 'SELECT 1'"]
-      interval: 5s
+      test: ["CMD-SHELL", "MYSQL_PWD=$${MYSQL_PASSWORD} mysqladmin ping -h localhost -u$${MYSQL_USER} --silent"]
+      interval: 10s
       timeout: 5s
       retries: 20
+      start_period: 30s
+    networks: [internal]
+    logging: &default-logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   redis:
     image: redis:7-alpine
     container_name: grass_watch_redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    volumes:
+      - ./redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    networks: [internal]
+    logging: *default-logging
 
   backend:
     image: ${BACKEND_IMAGE:-jeonjea/my-project-back-api:latest}
     container_name: grass_watch_backend
     restart: unless-stopped
-    ports:
-      - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/grass_watch
+      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/grass_watch?serverTimezone=Asia/Seoul
       SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_TOKEN_VALIDITY_SECONDS: ${JWT_TOKEN_VALIDITY_SECONDS:-86400}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      CORS_ALLOWED_ORIGINS: https://${APP_DOMAIN:?APP_DOMAIN is required}
     healthcheck:
-      test: ["CMD-SHELL", "nc -z localhost 8080"]
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:8080/actuator/health/readiness >/dev/null"]
       interval: 10s
       timeout: 5s
       retries: 20
-      start_period: 20s
+      start_period: 30s
+    networks: [internal]
+    mem_limit: 768m
+    cpus: 1.0
+    logging: *default-logging
 
   frontend:
     image: ${FRONTEND_IMAGE:-jeonjea/my-project-front-web:latest}
     container_name: grass_watch_frontend
     restart: unless-stopped
-    ports:
-      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    networks: [internal]
+    mem_limit: 384m
+    cpus: 0.75
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: grass_watch_caddy
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [internal]
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *default-logging
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  caddy-data:
+  caddy-config:

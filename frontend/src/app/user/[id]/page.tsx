@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
     Github,
@@ -12,11 +12,11 @@ import {
     Award,
     Zap,
     CheckCircle2,
-    TrendingUp,
-    Code2
+    TrendingUp
 } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
-import api from '@/lib/api';
+import api, { getApiErrorMessage } from '@/lib/api';
 import { Skeleton } from '@/components/Skeleton';
 import { toast } from 'sonner';
 import GrassCalendar from '@/components/GrassCalendar';
@@ -55,23 +55,25 @@ export default function UserDetailPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
-    useEffect(() => {
-        if (id) fetchDetail();
-    }, [id]);
-
-    const fetchDetail = async () => {
+    const fetchDetail = useCallback(async () => {
         try {
             setLoading(true);
             const res = await api.get(`/targets/${id}/detail`);
             setTarget(res.data);
             setError('');
-        } catch (err: any) {
-            setError(err.response?.data?.message || 'Failed to load user details.');
+        } catch (err: unknown) {
+            setError(getApiErrorMessage(err, 'Failed to load user details.'));
             toast.error('Failed to load user details');
         } finally {
             setLoading(false);
         }
-    };
+    }, [id]);
+
+    useEffect(() => {
+        if (!id) return;
+        const loadTimer = window.setTimeout(() => void fetchDetail(), 0);
+        return () => window.clearTimeout(loadTimer);
+    }, [fetchDetail, id]);
 
     const getTierName = (tier: number) => {
         const tiers = [
@@ -134,10 +136,11 @@ export default function UserDetailPage() {
                     {/* Tier Badge */}
                     {target.solvedId && (
                         <div className="bg-gray-50 p-3 rounded-2xl border border-gray-200 flex items-center justify-center shrink-0 w-20 h-20">
-                            <img
+                            <Image
                                 src={`https://static.solved.ac/tier_small/${tier}.svg`}
                                 alt={tierName}
-                                style={{ width: 48, height: 48, objectFit: 'contain', display: 'block' }}
+                                width={48}
+                                height={48}
                             />
                         </div>
                     )}
@@ -227,7 +230,6 @@ export default function UserDetailPage() {
                 {target.solvedId && target.solvedGrass && target.solvedGrass.length > 0 && (
                     <SolvedGrassCalendar
                         grassData={target.solvedGrass}
-                        handle={target.solvedId}
                     />
                 )}
             </div>

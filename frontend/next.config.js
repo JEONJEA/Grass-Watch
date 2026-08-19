@@ -1,6 +1,27 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  turbopack: {
+    root: __dirname,
+  },
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'static.solved.ac',
+        pathname: '/tier_small/**',
+      },
+    ],
+  },
+  async rewrites() {
+    const backend = process.env.INTERNAL_API_URL || 'http://localhost:8080';
+    return [
+      {
+        source: '/api/:path*',
+        destination: `${backend}/api/:path*`,
+      },
+    ];
+  },
 };
 
 module.exports = nextConfig;

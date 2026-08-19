@@ -1,95 +1,94 @@
-# grass_watch 🌿
+# Grass Watch 🌿
 
-타인의 GitHub 및 Solved.ac 활동 상태를 모니터링하고 시각화하는 웹 애플리케이션입니다.
+GitHub 및 Solved.ac 사용자의 오늘 활동과 최근 잔디를 모니터링하는 웹 애플리케이션입니다.
 
-## 주요 기능
+## 구성
 
-- 등록된 사용자의 오늘 GitHub/Solved.ac 활동 조회
-- 최근 1년 GitHub 및 Solved.ac 잔디 시각화
-- GitHub/Solved.ac ID 유효성 검사
-- JWT 기반 인증
-- 모니터링 대상 그룹 관리
+- Backend: Java 21, Spring Boot 4.1, Spring Security, JPA, Flyway
+- Frontend: Node.js 24, Next.js 16, React 19, TypeScript
+- Data: MySQL 8.4, authenticated Redis 7
+- Edge: Caddy 2 (자동 HTTPS, reverse proxy, 보안 헤더)
+- Delivery: Docker Compose, GitHub Actions, 헬스체크 기반 롤백
 
-## 기술 스택
+운영 환경에서는 Caddy만 80/443 포트를 공개합니다. 프런트엔드, 백엔드, MySQL, Redis는 내부 Docker 네트워크에만 연결됩니다.
 
-- Backend: Spring Boot 3.2, Spring Security, Spring Data JPA, MySQL, Redis
-- Frontend: Next.js 14, Tailwind CSS, Framer Motion
-- Infrastructure: Docker Compose, GitHub Actions
+## 개발 및 검증
 
-## 로컬 실행
-
-1. 환경 파일을 만듭니다.
+프런트엔드:
 
 ```bash
-cp .env.example .env
+cd frontend
+npm ci
+npm run lint
+npm test
+npm run build
 ```
 
-2. `.env`의 모든 placeholder를 실제 로컬 전용 값으로 교체합니다. DB 비밀번호는 영문·숫자만 사용하고, JWT 키는 Base64 디코딩 후 32바이트 이상이어야 합니다.
+백엔드:
 
 ```bash
-openssl rand -hex 32       # DB_PASSWORD와 DB_ROOT_PASSWORD를 각각 생성
-openssl rand -base64 48    # JWT_SECRET 생성
+cd backend
+./gradlew test bootJar --no-daemon
 ```
 
-3. 전체 스택을 실행합니다.
+테스트 Compose를 사용할 때는 운영 데이터와 분리된 `mysql-test-data`를 사용합니다.
 
 ```bash
-docker compose up -d
-docker compose ps
-```
-
-- Frontend: http://localhost:3000
-- Backend: http://localhost:8080
-- MySQL host port: 3307
-- Redis host port: 6379
-
-백엔드만 IDE에서 실행할 때도 `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` 환경변수가 필요합니다. 기본 JDBC 주소는 로컬 Compose와 같은 `localhost:3307/grass_watch`입니다.
-
-## 테스트 Compose
-
-테스트 스택도 비밀값을 명시적으로 요구합니다.
-
-```bash
-export DB_ROOT_PASSWORD="testrootpassword123"
-export DB_USERNAME="grass_watch_test"
-export DB_PASSWORD="testapppassword123"
+export DB_ROOT_PASSWORD=TestRootPassword123
+export DB_USERNAME=grass_watch_test
+export DB_PASSWORD=TestDatabasePassword123
+export REDIS_PASSWORD=TestRedisPassword123
 export JWT_SECRET="$(openssl rand -base64 48)"
 docker compose -f docker-compose.test.yml up -d --build --wait
 ```
 
-## 운영 비밀값
+- Frontend: `http://localhost:3001`
+- Backend: `http://localhost:8081`
+- MySQL: `localhost:3310`
+- Redis: `localhost:6381` (비밀번호 필요)
 
-운영 배포에는 다음 GitHub Actions Secrets가 필요합니다.
+## 운영 배포 준비
 
-- `DB_ROOT_PASSWORD`: 새 MySQL root 비밀번호
-- `DB_USERNAME`: 기존 사용자와 다른 새 애플리케이션 DB 사용자
-- `DB_PASSWORD`: 새 애플리케이션 DB 비밀번호
-- `JWT_SECRET`: 새 Base64 JWT 서명 키
+1. 도메인의 A/AAAA 레코드를 서버로 연결하고 80/TCP, 443/TCP, 443/UDP를 허용합니다.
+2. `.env.example`을 기준으로 서버의 `~/grass_watch/.env`를 만들고 권한을 `600`으로 제한합니다.
+3. 기존 운영 DB가 있다면 반드시 MySQL 백업을 생성하고 복구 연습까지 마친 뒤 배포합니다.
+   MySQL 8.0을 사용 중이면 MySQL Shell `util.checkForServerUpgrade()`를 먼저 통과시킨 뒤 8.4 LTS로 전환합니다. 8.4 데이터 디렉터리를 8.0으로 되돌리는 방식의 롤백은 지원되지 않습니다.
+4. `docker compose config --quiet`로 환경 파일과 Compose를 검증합니다.
+5. `docker compose pull && docker compose up -d --wait --wait-timeout 180`으로 시작합니다.
+6. `https://<APP_DOMAIN>/`과 백엔드 컨테이너의 `/actuator/health/readiness`를 확인합니다.
+
+운영 환경 파일의 주요 값:
+
+- `APP_DOMAIN`: 프로토콜을 제외한 DNS 이름
+- `MYSQL_IMAGE`: upgrade checker와 백업 검증 후 선택한 `mysql:8.4` 또는 digest 고정 이미지
+- `DB_ROOT_PASSWORD`, `DB_USERNAME`, `DB_PASSWORD`
+- `REDIS_PASSWORD`
+- `JWT_SECRET`: Base64 디코딩 후 최소 32바이트
+- `GITHUB_TOKEN`: GitHub API rate limit 완화를 위해 권장
+- `BACKEND_IMAGE`, `FRONTEND_IMAGE`: 가능하면 변경 불가능한 commit SHA 태그
+
+Flyway는 신규 DB에 V1 스키마를 만들며, 기존 Hibernate 스키마는 version 0으로 baseline한 뒤 V1을 적용합니다. V1은 잘못 연결된 교차 사용자 그룹 관계를 `NULL`로 정리하고 DB 복합 외래키로 재발을 차단합니다.
+
+## GitHub Actions Secrets
+
+- `APP_DOMAIN`
+- `MYSQL_IMAGE`
+- `DB_ROOT_PASSWORD`, `DB_USERNAME`, `DB_PASSWORD`
+- `REDIS_PASSWORD`
+- `JWT_SECRET`, `GITHUB_TOKEN`
 - `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`
 - `SERVER_IP`, `SERVER_USER`, `SERVER_SSH_KEY`
 
-값은 워크플로 로그나 저장소 파일에 직접 기록하지 않습니다. 서버의 `.env`는 권한 `600`으로 생성됩니다.
+`CI` 워크플로는 백엔드 테스트·JAR, 프런트엔드 lint·test·production build, 운영 의존성 audit를 검증합니다. 수동 `CI/CD Pipeline`은 검증된 SHA 이미지만 배포하며, Compose 또는 헬스체크 실패 시 이전 `.env`의 이미지로 복구합니다.
 
-## 최초 운영 로테이션
+이전에 노출된 DB/JWT 자격증명이 있다면 일반 배포 전에 `Rotate Production JWT and Database Credentials` 워크플로로 폐기해야 합니다. JWT 교체 시 기존 로그인 토큰은 모두 무효화됩니다.
 
-공개된 이전 JWT 키와 DB 자격증명은 폐기 대상입니다.
+## 운영 점검
 
-1. 위 Secrets를 모두 새 값으로 설정합니다.
-2. `DB_USERNAME`은 기존 운영 사용자와 다른 이름으로 설정합니다.
-3. `Rotate Production JWT and Database Credentials` 워크플로를 실행합니다.
-4. 확인 입력에 정확히 `ROTATE`를 입력합니다.
-5. 성공 로그와 서비스 상태를 확인합니다.
+```bash
+docker compose ps
+docker compose logs --tail 100 backend frontend caddy
+docker exec grass_watch_backend curl --fail http://localhost:8080/actuator/health/readiness
+```
 
-로테이션은 다음 순서로 진행됩니다.
-
-1. 새 DB 사용자를 생성하고 `grass_watch` DB에만 권한을 부여합니다.
-2. 새 사용자로 실제 DB 연결을 확인합니다.
-3. 새 DB/JWT 값으로 백엔드를 재기동합니다.
-4. 백엔드 준비 상태를 확인한 뒤 기존 DB 사용자를 삭제하고 root 비밀번호를 교체합니다.
-5. 전체 Compose 상태를 다시 검증합니다.
-
-JWT 키는 즉시 교체되므로 기존 로그인 토큰은 전부 무효화되고 사용자는 다시 로그인해야 합니다.
-
-## 일반 배포
-
-최초 로테이션이 끝난 뒤에는 `CI/CD Pipeline` 워크플로를 사용합니다. 배포는 Grass Watch Compose 리소스만 갱신하며 서버의 다른 Docker 컨테이너를 삭제하지 않습니다. 이미지에는 `latest`와 Git commit SHA 태그가 함께 생성되고 실제 배포에는 SHA 태그가 사용됩니다.
+MySQL 및 `redis-data`는 정기적으로 별도 저장소에 백업해야 합니다. 배포 자동 롤백은 애플리케이션 이미지와 환경 파일만 되돌리며, 이미 적용된 DB migration을 역으로 실행하지 않습니다.

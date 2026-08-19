@@ -2,6 +2,7 @@
 
 import { Calendar } from 'lucide-react';
 import { useMemo } from 'react';
+import { toLocalDateKey } from '@/lib/date';
 
 interface SolvedGrassData {
     date: string;
@@ -10,14 +11,13 @@ interface SolvedGrassData {
 
 interface SolvedGrassCalendarProps {
     grassData: SolvedGrassData[];
-    handle: string;
 }
 
 const CELL_SIZE = 11;
 const CELL_GAP = 3;
 
-export default function SolvedGrassCalendar({ grassData, handle }: SolvedGrassCalendarProps) {
-    const { flatDays, weekCount, maxCount, totalSolved, activeDays, monthLabels } = useMemo(() => {
+export default function SolvedGrassCalendar({ grassData }: SolvedGrassCalendarProps) {
+    const { flatDays, maxCount, totalSolved, activeDays, monthLabels } = useMemo(() => {
         const countMap = new Map<string, number>();
         grassData.forEach(g => countMap.set(g.date, g.count));
 
@@ -26,7 +26,7 @@ export default function SolvedGrassCalendar({ grassData, handle }: SolvedGrassCa
         for (let i = 364; i >= 0; i--) {
             const d = new Date(today);
             d.setDate(d.getDate() - i);
-            const dateStr = d.toISOString().slice(0, 10);
+            const dateStr = toLocalDateKey(d);
             days.push({
                 date: dateStr,
                 count: countMap.get(dateStr) || 0,
@@ -54,7 +54,7 @@ export default function SolvedGrassCalendar({ grassData, handle }: SolvedGrassCa
                 const idx = col * 7 + row;
                 const day = padded[idx];
                 if (day && day.date) {
-                    const month = new Date(day.date).getMonth();
+                    const month = new Date(`${day.date}T00:00:00`).getMonth();
                     if (month !== lastMonth) {
                         const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
                         labels.push({ label: monthNames[month], col });
@@ -84,7 +84,7 @@ export default function SolvedGrassCalendar({ grassData, handle }: SolvedGrassCa
 
     const formatTooltip = (day: { date: string; count: number }) => {
         if (!day.date) return '';
-        const d = new Date(day.date);
+        const d = new Date(`${day.date}T00:00:00`);
         const formatted = d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
         return `${formatted}: ${day.count}문제`;
     };

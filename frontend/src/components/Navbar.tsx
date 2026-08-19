@@ -13,11 +13,12 @@ export default function Navbar() {
     const [userEmail, setUserEmail] = useState('');
 
     useEffect(() => {
-        setIsAuth(isAuthenticated());
-        if (typeof window !== 'undefined') {
+        const hydrateSession = window.setTimeout(() => {
+            setIsAuth(isAuthenticated());
             const email = sessionStorage.getItem('userEmail');
             if (email) setUserEmail(email);
-        }
+        }, 0);
+        return () => window.clearTimeout(hydrateSession);
     }, []);
 
     const handleLogout = () => {

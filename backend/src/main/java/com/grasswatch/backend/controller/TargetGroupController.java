@@ -2,6 +2,7 @@ package com.grasswatch.backend.controller;
 
 import com.grasswatch.backend.dto.TargetGroupDto;
 import com.grasswatch.backend.service.TargetGroupService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -17,7 +18,7 @@ public class TargetGroupController {
 
     // 그룹 생성
     @PostMapping
-    public ResponseEntity<Void> createGroup(@RequestBody TargetGroupDto.Request request) {
+    public ResponseEntity<Void> createGroup(@Valid @RequestBody TargetGroupDto.Request request) {
         targetGroupService.createGroup(request);
         return ResponseEntity.ok().build();
     }
@@ -30,7 +31,7 @@ public class TargetGroupController {
 
     // 그룹 이름 수정
     @PutMapping("/{id}")
-    public ResponseEntity<Void> updateGroup(@PathVariable Long id, @RequestBody TargetGroupDto.Request request) {
+    public ResponseEntity<Void> updateGroup(@PathVariable Long id, @Valid @RequestBody TargetGroupDto.Request request) {
         targetGroupService.updateGroup(id, request);
         return ResponseEntity.ok().build();
     }

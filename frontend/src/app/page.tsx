@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Loader2, FolderOpen, Hash } from 'lucide-react';
+import { Plus, FolderOpen, Hash } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import api, { isAuthenticated } from '@/lib/api';
+import api, { getApiErrorMessage, isAuthenticated } from '@/lib/api';
 import MonitorCard from '@/components/MonitorCard';
 import EditTargetModal from '@/components/EditTargetModal';
 import GroupManageModal from '@/components/GroupManageModal';
@@ -25,6 +25,8 @@ interface Target {
     planted: boolean;
     githubPlanted: boolean;
     solvedPlanted: boolean;
+    githubStatus: 'ACTIVE' | 'INACTIVE' | 'UNKNOWN';
+    solvedStatus: 'ACTIVE' | 'INACTIVE' | 'UNKNOWN';
     groupId: number | null;
     groupName: string | null;
 }
@@ -43,36 +45,38 @@ export default function Dashboard() {
     const [showGroupModal, setShowGroupModal] = useState(false);
     const [activeTab, setActiveTab] = useState<TabFilter>('all');
 
+    const fetchTargets = useCallback(async () => {
+        try {
+            setLoading(true);
+            const res = await api.get('/targets');
+            setTargets(res.data);
+        } catch (err: unknown) {
+            toast.error(getApiErrorMessage(err, 'Failed to load targets'));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    const fetchGroups = useCallback(async () => {
+        try {
+            const res = await api.get('/groups');
+            setGroups(res.data);
+        } catch (err: unknown) {
+            toast.error(getApiErrorMessage(err, 'Failed to load groups'));
+        }
+    }, []);
+
     useEffect(() => {
         if (!isAuthenticated()) {
             router.push('/login');
             return;
         }
-        fetchTargets();
-        fetchGroups();
-    }, [router]);
-
-    const fetchTargets = async () => {
-        try {
-            setLoading(true);
-            const res = await api.get('/targets');
-            setTargets(res.data);
-        } catch (err) {
-            console.error(err);
-            toast.error('Failed to load targets');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchGroups = async () => {
-        try {
-            const res = await api.get('/groups');
-            setGroups(res.data);
-        } catch (err) {
-            console.error(err);
-        }
-    };
+        const loadTimer = window.setTimeout(() => {
+            void fetchTargets();
+            void fetchGroups();
+        }, 0);
+        return () => window.clearTimeout(loadTimer);
+    }, [fetchGroups, fetchTargets, router]);
 
     // 탭에 따라 필터링된 타겟 목록
     const filteredTargets = useMemo(() => {
@@ -105,7 +109,7 @@ export default function Dashboard() {
                 fetchGroups();
                 return 'Target registered successfully!';
             },
-            error: (err: any) => err.response?.data?.message || 'Failed to add target'
+            error: (err: unknown) => getApiErrorMessage(err, 'Failed to add target')
         });
     };
 
@@ -116,8 +120,8 @@ export default function Dashboard() {
             toast.success('Target deleted');
             fetchTargets();
             fetchGroups();
-        } catch (err) {
-            toast.error('Failed to delete target');
+        } catch (err: unknown) {
+            toast.error(getApiErrorMessage(err, 'Failed to delete target'));
         }
     };
 
@@ -237,6 +241,7 @@ export default function Dashboard() {
                             <input
                                 type="text"
                                 required
+                                maxLength={100}
                                 value={newTarget.name}
                                 onChange={(e) => setNewTarget({ ...newTarget, name: e.target.value })}
                                 className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all placeholder:text-gray-400"
@@ -269,6 +274,7 @@ export default function Dashboard() {
                                 <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">GitHub ID <span className="text-gray-400 normal-case font-medium">(선택)</span></label>
                                 <input
                                     type="text"
+                                    maxLength={39}
                                     value={newTarget.githubId}
                                     onChange={(e) => setNewTarget({ ...newTarget, githubId: e.target.value })}
                                     className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all placeholder:text-gray-400"
@@ -279,6 +285,7 @@ export default function Dashboard() {
                                 <label className="block text-xs font-bold uppercase text-gray-500 tracking-wider mb-1.5">Solved.ac ID <span className="text-gray-400 normal-case font-medium">(선택)</span></label>
                                 <input
                                     type="text"
+                                    maxLength={50}
                                     value={newTarget.solvedId}
                                     onChange={(e) => setNewTarget({ ...newTarget, solvedId: e.target.value.trim() })}
                                     className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all placeholder:text-gray-400"

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Leaf, Mail, Lock, Loader2 } from 'lucide-react';
-import api, { setToken } from '@/lib/api';
+import api, { getApiErrorMessage, setToken } from '@/lib/api';
 import { toast } from 'sonner';
 
 export default function LoginPage() {
@@ -25,8 +25,8 @@ export default function LoginPage() {
             sessionStorage.setItem('userEmail', email);
             toast.success('Welcome back!');
             router.push('/');
-        } catch (err: any) {
-            setError(err.response?.data?.message || 'Login failed. Please check your credentials.');
+        } catch (err: unknown) {
+            setError(getApiErrorMessage(err, 'Login failed. Please check your credentials.'));
         } finally {
             setLoading(false);
         }
@@ -72,6 +72,7 @@ export default function LoginPage() {
                                     id="login-email"
                                     type="email"
                                     required
+                                    maxLength={254}
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     className="w-full pl-11 pr-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-green-200 text-gray-900 placeholder:text-gray-400 font-medium"
@@ -90,6 +91,7 @@ export default function LoginPage() {
                                     id="login-password"
                                     type="password"
                                     required
+                                    maxLength={128}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     className="w-full pl-11 pr-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-green-200 text-gray-900 placeholder:text-gray-400 font-medium"
