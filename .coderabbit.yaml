@@ -1,0 +1,85 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+language: "ko-KR"
+
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  review_details: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+
+  # 생성물과 대용량 로컬 데이터는 리뷰에서 제외한다.
+  path_filters:
+    - "!test-results/**"
+    - "!mysql-data/**"
+    - "!mysql-test-data/**"
+    - "!frontend/.next/**"
+    - "!frontend/node_modules/**"
+    - "!backend/build/**"
+
+  tools:
+    eslint:
+      enabled: true
+    actionlint:
+      enabled: true
+    hadolint:
+      enabled: true
+
+  path_instructions:
+    - path: "backend/**/*.java"
+      instructions: |
+        Spring Boot 3.2와 Java 17 프로젝트다.
+        JWT 인증과 Spring Security 권한 검사를 우선적으로 검토하라.
+        입력값 검증 누락, 인증 우회, 민감정보 로그 노출,
+        JPA N+1 쿼리, 트랜잭션 문제, 외부 API 오류 처리를 확인하라.
+
+    - path: "backend/src/test/**/*.java"
+      instructions: |
+        Spring Boot 테스트 코드다.
+        인증·인가 경계, 실패 케이스, 입력값 검증과 예외 처리가
+        충분히 테스트되는지 확인하고 과도한 mocking은 지적하라.
+
+    - path: "backend/src/main/resources/**"
+      instructions: |
+        애플리케이션 설정 파일이다.
+        환경변수 사용 여부, 비밀값 하드코딩, 운영 기본값,
+        DB·Redis 연결 설정과 외부 노출 위험을 검토하라.
+
+    - path: "frontend/**/*.ts"
+      instructions: |
+        Next.js 14 App Router와 TypeScript 프로젝트다.
+        API 오류 처리, 인증 토큰 처리, 타입 안정성,
+        서버·클라이언트 컴포넌트 경계와 불필요한 렌더링을 검토하라.
+
+    - path: "frontend/**/*.tsx"
+      instructions: |
+        React와 Next.js 기반 UI다.
+        접근성, 로딩 및 오류 상태, API 호출 안정성,
+        불필요한 상태 관리와 성능 문제를 검토하라.
+
+    - path: ".github/workflows/**"
+      instructions: |
+        GitHub Actions workflow다.
+        Secret 노출, 최소 권한, 외부 Action 버전,
+        셸 인젝션과 배포 실패 시 복구 가능성을 검토하라.
+
+    - path: "**/Dockerfile"
+      instructions: |
+        Docker 이미지 빌드 설정이다.
+        이미지 크기, 비루트 사용자 실행, Secret 포함 여부,
+        캐시 효율성과 런타임 보안을 검토하라.
+
+    - path: "docker-compose*.yml"
+      instructions: |
+        로컬 및 테스트용 Docker Compose 설정이다.
+        기본 비밀번호나 Secret 하드코딩, 서비스 간 의존성,
+        포트 노출과 healthcheck 문제를 검토하라.
+
+chat:
+  auto_reply: true
