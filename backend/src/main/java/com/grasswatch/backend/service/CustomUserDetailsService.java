@@ -1,6 +1,7 @@
 package com.grasswatch.backend.service;
 
 import com.grasswatch.backend.domain.User;
+import com.grasswatch.backend.domain.LoginType;
 import com.grasswatch.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.GrantedAuthority;
@@ -21,7 +22,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Override
     public org.springframework.security.core.userdetails.UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        return userRepository.findByEmail(email)
+        return userRepository.findByLoginTypeAndEmail(LoginType.LOCAL, email)
                 .map(this::createUserDetails)
                 .orElseThrow(() -> new UsernameNotFoundException(email + " -> 데이터베이스에서 찾을 수 없습니다."));
     }

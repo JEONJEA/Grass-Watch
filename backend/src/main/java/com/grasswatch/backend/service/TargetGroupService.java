@@ -6,10 +6,10 @@ import com.grasswatch.backend.dto.TargetGroupDto;
 import com.grasswatch.backend.repository.MonitorTargetRepository;
 import com.grasswatch.backend.repository.TargetGroupRepository;
 import com.grasswatch.backend.repository.UserRepository;
+import com.grasswatch.backend.security.CurrentUserProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +26,7 @@ public class TargetGroupService {
     private final MonitorTargetRepository monitorTargetRepository;
     private final UserRepository userRepository;
     private final RedisTemplate<String, Object> redisTemplate;
+    private final CurrentUserProvider currentUserProvider;
 
     private static final String USER_TARGETS_PREFIX = "user_targets:";
 
@@ -34,14 +35,14 @@ public class TargetGroupService {
      */
     @Transactional
     public void createGroup(TargetGroupDto.Request request) {
-        String email = getCurrentEmail();
+        Long userId = currentUserProvider.getCurrentUserId();
         String name = request.getName() != null ? request.getName().trim() : "";
 
         if (name.isEmpty()) {
             throw new IllegalArgumentException("그룹 이름은 비어있을 수 없습니다.");
         }
 
-        User user = findUserByEmail(email);
+        User user = findCurrentUser(userId);
 
         if (targetGroupRepository.existsByOwnerAndName(user, name)) {
             throw new IllegalArgumentException("이미 동일한 이름의 그룹이 존재합니다: " + name);
@@ -59,8 +60,8 @@ public class TargetGroupService {
      */
     @Transactional(readOnly = true)
     public List<TargetGroupDto.Response> getGroups() {
-        String email = getCurrentEmail();
-        User user = findUserByEmail(email);
+        Long userId = currentUserProvider.getCurrentUserId();
+        User user = findCurrentUser(userId);
 
         List<TargetGroup> groups = targetGroupRepository.findAllByOwnerOrderByIdAsc(user);
         List<TargetGroupDto.Response> responses = new ArrayList<>();
@@ -81,7 +82,7 @@ public class TargetGroupService {
      */
     @Transactional
     public void updateGroup(Long id, TargetGroupDto.Request request) {
-        String email = getCurrentEmail();
+        Long userId = currentUserProvider.getCurrentUserId();
         String name = request.getName() != null ? request.getName().trim() : "";
 
         if (name.isEmpty()) {
@@ -91,18 +92,18 @@ public class TargetGroupService {
         TargetGroup group = targetGroupRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
 
-        if (!group.getOwner().getEmail().equals(email)) {
+        if (!group.getOwner().getId().equals(userId)) {
             throw new SecurityException("수정 권한이 없습니다.");
         }
 
-        User user = findUserByEmail(email);
+        User user = findCurrentUser(userId);
         if (targetGroupRepository.existsByOwnerAndNameAndIdNot(user, name, id)) {
             throw new IllegalArgumentException("이미 동일한 이름의 그룹이 존재합니다: " + name);
         }
 
         group.setName(name);
         targetGroupRepository.save(group);
-        evictUserTargetsCache(email);
+        evictUserTargetsCache(userId);
     }
 
     /**
@@ -110,11 +111,11 @@ public class TargetGroupService {
      */
     @Transactional
     public void deleteGroup(Long id) {
-        String email = getCurrentEmail();
+        Long userId = currentUserProvider.getCurrentUserId();
         TargetGroup group = targetGroupRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
 
-        if (!group.getOwner().getEmail().equals(email)) {
+        if (!group.getOwner().getId().equals(userId)) {
             throw new SecurityException("삭제 권한이 없습니다.");
         }
 
@@ -122,27 +123,23 @@ public class TargetGroupService {
         monitorTargetRepository.clearGroupByGroup(group);
 
         targetGroupRepository.delete(group);
-        evictUserTargetsCache(email);
+        evictUserTargetsCache(userId);
     }
 
     // ========== Helper Methods ==========
 
-    private String getCurrentEmail() {
-        return SecurityContextHolder.getContext().getAuthentication().getName();
-    }
-
-    private User findUserByEmail(String email) {
-        return userRepository.findByEmail(email)
+    private User findCurrentUser(Long userId) {
+        return userRepository.findById(userId)
                 .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
     }
 
-    private void evictUserTargetsCache(String email) {
+    private void evictUserTargetsCache(Long userId) {
         try {
-            String key = USER_TARGETS_PREFIX + email;
+            String key = USER_TARGETS_PREFIX + userId;
             redisTemplate.delete(key);
-            log.debug("타겟 목록 캐시 무효화 (email: {})", email);
+            log.debug("타겟 목록 캐시 무효화 (userId: {})", userId);
         } catch (Exception e) {
-            log.warn("타겟 목록 캐시 무효화 실패 (email: {}): {}", email, e.getMessage());
+            log.warn("타겟 목록 캐시 무효화 실패 (userId: {}): {}", userId, e.getMessage());
         }
     }
 }

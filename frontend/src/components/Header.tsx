@@ -25,6 +25,7 @@ export default function Header() {
     const handleLogout = () => {
         clearToken();
         sessionStorage.removeItem('userEmail');
+        sessionStorage.removeItem('loginType');
         setIsAuth(false);
         toast.success('Logged out successfully');
         router.push('/login');

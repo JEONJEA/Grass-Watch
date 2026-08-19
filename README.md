@@ -8,6 +8,7 @@
 - 최근 1년 GitHub 및 Solved.ac 잔디 시각화
 - GitHub/Solved.ac ID 유효성 검사
 - JWT 기반 인증
+- 일반 로그인, GitHub, Google, Kakao를 각각 독립 계정으로 지원
 - 모니터링 대상 그룹 관리
 
 ## 기술 스택
@@ -34,7 +35,7 @@ openssl rand -base64 48    # JWT_SECRET 생성
 3. 전체 스택을 실행합니다.
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps
 ```
 
@@ -43,7 +44,25 @@ docker compose ps
 - MySQL host port: 3307
 - Redis host port: 6379
 
-백엔드만 IDE에서 실행할 때도 `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` 환경변수가 필요합니다. 기본 JDBC 주소는 로컬 Compose와 같은 `localhost:3307/grass_watch`입니다.
+소셜 로그인을 사용하려면 `.env`에 각 OAuth provider의 client ID와 secret을 설정하고, provider 콘솔에 아래 callback URL을 등록합니다.
+
+```text
+http://localhost:8080/login/oauth2/code/github
+http://localhost:8080/login/oauth2/code/google
+http://localhost:8080/login/oauth2/code/kakao
+```
+
+일반 로그인 계정과 각 소셜 계정은 이메일이 같아도 서로 합쳐지지 않습니다. 계정 식별은 일반 로그인은 이메일, 소셜 로그인은 provider별 사용자 ID를 사용합니다.
+
+백엔드만 로컬에서 실행할 때는 PowerShell에서 아래 스크립트를 사용합니다. 이 스크립트가 루트 `.env`를 읽어 DB·JWT·OAuth 환경변수를 현재 프로세스에 주입합니다.
+
+```powershell
+.\backend\run-local.ps1
+```
+
+기본 JDBC 주소는 로컬 Compose와 같은 `localhost:3307/grass_watch`입니다. `GITHUB_*`, `GOOGLE_*`, `KAKAO_*` 값이 등록되어야 해당 소셜 로그인이 실제로 동작합니다. 로그인 화면의 세 버튼은 설정 여부와 관계없이 항상 표시됩니다.
+
+로컬 HTTP 환경에서는 `OAUTH2_COOKIE_SECURE=false`를 사용합니다. HTTPS 운영 환경에서는 반드시 `true`로 설정해야 합니다. `FLYWAY_BASELINE_ON_MIGRATE`는 정상적으로 마이그레이션 이력이 관리되는 환경에서는 `false`로 유지하고, 기존 비어 있지 않은 데이터베이스를 Flyway에 최초 편입하는 경우에만 검토 후 일시적으로 활성화합니다.
 
 ## 테스트 Compose
 
