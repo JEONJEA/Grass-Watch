@@ -9,6 +9,9 @@ export const getBackendUrl = () => {
     if (configuredUrl) {
         return configuredUrl;
     }
+    if (process.env.NODE_ENV === 'production') {
+        throw new Error('NEXT_PUBLIC_API_URL must be configured for production builds.');
+    }
     if (typeof window !== 'undefined') {
         return `${window.location.protocol}//${window.location.hostname}:8080`;
     }
@@ -28,28 +31,36 @@ api.interceptors.request.use((config) => {
 
 export default api;
 
-export const setToken = (token: string) => {
-    sessionStorage.setItem('token', token);
+export const setToken = (token: unknown) => {
+    if (typeof token !== 'string' || token.trim() === '') {
+        throw new Error('The authentication response did not include a valid token.');
+    }
+    if (typeof window === 'undefined') {
+        throw new Error('Authentication tokens can only be stored in the browser.');
+    }
+    window.sessionStorage.setItem('token', token);
 };
 
 export const clearToken = () => {
-    sessionStorage.removeItem('token');
+    if (typeof window !== 'undefined') {
+        window.sessionStorage.removeItem('token');
+    }
 };
 
 api.interceptors.response.use(
     (response) => response,
     (error) => {
+        const isBrowser = typeof window !== 'undefined';
         const requestUrl = error.config?.url || '';
         const isAuthRequest = requestUrl.includes('/auth/login')
             || requestUrl.includes('/auth/signup')
             || requestUrl.includes('/auth/oauth2');
-        const isLoginPage = typeof window !== 'undefined'
-            && window.location.pathname.startsWith('/login');
+        const isLoginPage = isBrowser && window.location.pathname.startsWith('/login');
 
-        if (error.response?.status === 401 && !isAuthRequest && !isLoginPage) {
+        if (isBrowser && error.response?.status === 401 && !isAuthRequest && !isLoginPage) {
             clearToken();
-            sessionStorage.removeItem('userEmail');
-            sessionStorage.removeItem('loginType');
+            window.sessionStorage.removeItem('userEmail');
+            window.sessionStorage.removeItem('loginType');
             window.location.assign('/login');
         }
 

@@ -62,6 +62,8 @@ http://localhost:8080/login/oauth2/code/kakao
 
 기본 JDBC 주소는 로컬 Compose와 같은 `localhost:3307/grass_watch`입니다. `GITHUB_*`, `GOOGLE_*`, `KAKAO_*` 값이 등록되어야 해당 소셜 로그인이 실제로 동작합니다. 로그인 화면의 세 버튼은 설정 여부와 관계없이 항상 표시됩니다.
 
+로컬 HTTP 환경에서는 `OAUTH2_COOKIE_SECURE=false`를 사용합니다. HTTPS 운영 환경에서는 반드시 `true`로 설정해야 합니다. `FLYWAY_BASELINE_ON_MIGRATE`는 정상적으로 마이그레이션 이력이 관리되는 환경에서는 `false`로 유지하고, 기존 비어 있지 않은 데이터베이스를 Flyway에 최초 편입하는 경우에만 검토 후 일시적으로 활성화합니다.
+
 ## 테스트 Compose
 
 테스트 스택도 비밀값을 명시적으로 요구합니다.

@@ -6,10 +6,10 @@ import com.grasswatch.backend.dto.TargetGroupDto;
 import com.grasswatch.backend.repository.MonitorTargetRepository;
 import com.grasswatch.backend.repository.TargetGroupRepository;
 import com.grasswatch.backend.repository.UserRepository;
+import com.grasswatch.backend.security.CurrentUserProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +26,7 @@ public class TargetGroupService {
     private final MonitorTargetRepository monitorTargetRepository;
     private final UserRepository userRepository;
     private final RedisTemplate<String, Object> redisTemplate;
+    private final CurrentUserProvider currentUserProvider;
 
     private static final String USER_TARGETS_PREFIX = "user_targets:";
 
@@ -34,7 +35,7 @@ public class TargetGroupService {
      */
     @Transactional
     public void createGroup(TargetGroupDto.Request request) {
-        Long userId = getCurrentUserId();
+        Long userId = currentUserProvider.getCurrentUserId();
         String name = request.getName() != null ? request.getName().trim() : "";
 
         if (name.isEmpty()) {
@@ -59,7 +60,7 @@ public class TargetGroupService {
      */
     @Transactional(readOnly = true)
     public List<TargetGroupDto.Response> getGroups() {
-        Long userId = getCurrentUserId();
+        Long userId = currentUserProvider.getCurrentUserId();
         User user = findCurrentUser(userId);
 
         List<TargetGroup> groups = targetGroupRepository.findAllByOwnerOrderByIdAsc(user);
@@ -81,7 +82,7 @@ public class TargetGroupService {
      */
     @Transactional
     public void updateGroup(Long id, TargetGroupDto.Request request) {
-        Long userId = getCurrentUserId();
+        Long userId = currentUserProvider.getCurrentUserId();
         String name = request.getName() != null ? request.getName().trim() : "";
 
         if (name.isEmpty()) {
@@ -110,7 +111,7 @@ public class TargetGroupService {
      */
     @Transactional
     public void deleteGroup(Long id) {
-        Long userId = getCurrentUserId();
+        Long userId = currentUserProvider.getCurrentUserId();
         TargetGroup group = targetGroupRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
 
@@ -126,10 +127,6 @@ public class TargetGroupService {
     }
 
     // ========== Helper Methods ==========
-
-    private Long getCurrentUserId() {
-        return Long.parseLong(SecurityContextHolder.getContext().getAuthentication().getName());
-    }
 
     private User findCurrentUser(Long userId) {
         return userRepository.findById(userId)

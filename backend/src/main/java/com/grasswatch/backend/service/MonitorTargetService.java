@@ -9,10 +9,10 @@ import com.grasswatch.backend.dto.SolvedGrassData;
 import com.grasswatch.backend.repository.MonitorTargetRepository;
 import com.grasswatch.backend.repository.TargetGroupRepository;
 import com.grasswatch.backend.repository.UserRepository;
+import com.grasswatch.backend.security.CurrentUserProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +29,7 @@ public class MonitorTargetService {
     private final UserRepository userRepository;
     private final ExternalApiClient externalApiClient;
     private final RedisTemplate<String, Object> redisTemplate;
+    private final CurrentUserProvider currentUserProvider;
 
     // === Redis 캐시 설정 ===
     private static final String USER_TARGETS_PREFIX = "user_targets:";
@@ -36,7 +37,7 @@ public class MonitorTargetService {
 
     @Transactional
     public void addTarget(MonitorTargetDto.Request request) {
-        Long userId = getCurrentUserId();
+        Long userId = currentUserProvider.getCurrentUserId();
         String name = request.getName() != null ? request.getName().trim() : "";
         String githubId = normalizeId(request.getGithubId());
         String solvedId = normalizeId(request.getSolvedId());
@@ -77,7 +78,7 @@ public class MonitorTargetService {
 
     @Transactional(readOnly = true)
     public List<MonitorTargetDto.Response> getTargets() {
-        Long userId = getCurrentUserId();
+        Long userId = currentUserProvider.getCurrentUserId();
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
 
@@ -112,7 +113,7 @@ public class MonitorTargetService {
 
     @Transactional(readOnly = true)
     public MonitorTargetDto.DetailResponse getTargetDetail(String idOrHandle) {
-        Long userId = getCurrentUserId();
+        Long userId = currentUserProvider.getCurrentUserId();
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
 
@@ -148,7 +149,7 @@ public class MonitorTargetService {
 
     @Transactional
     public void updateTarget(Long id, MonitorTargetDto.Request request) {
-        Long userId = getCurrentUserId();
+        Long userId = currentUserProvider.getCurrentUserId();
         String name = request.getName() != null ? request.getName().trim() : "";
         String githubId = normalizeId(request.getGithubId());
         String solvedId = normalizeId(request.getSolvedId());
@@ -195,7 +196,7 @@ public class MonitorTargetService {
 
     @Transactional
     public void deleteTarget(Long id) {
-        Long userId = getCurrentUserId();
+        Long userId = currentUserProvider.getCurrentUserId();
         MonitorTarget target = monitorTargetRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("대상을 찾을 수 없습니다."));
         if (!target.getOwner().getId().equals(userId)) {
@@ -206,10 +207,6 @@ public class MonitorTargetService {
     }
 
     // ========== Redis 캐시 헬퍼 메서드 ==========
-
-    private Long getCurrentUserId() {
-        return Long.parseLong(SecurityContextHolder.getContext().getAuthentication().getName());
-    }
 
     /**
      * Redis에서 타겟 목록을 조회하고, 없으면 DB에서 가져와 캐싱합니다. (Look-aside)

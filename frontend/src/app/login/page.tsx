@@ -7,25 +7,31 @@ import { Github, Leaf, Mail, Lock, Loader2 } from 'lucide-react';
 import api, { getOAuthLoginUrl, OAuthProvider, setToken } from '@/lib/api';
 import { toast } from 'sonner';
 
+type OAuthProviderStatus = 'loading' | 'ready' | 'error';
+
+const OAUTH_PROVIDER_TIMEOUT_MS = 8_000;
+
 export default function LoginPage() {
     const router = useRouter();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [oauthLoading, setOauthLoading] = useState<string | null>(null);
-    const [enabledOAuthProviders, setEnabledOAuthProviders] = useState<OAuthProvider[] | null>(null);
+    const [enabledOAuthProviders, setEnabledOAuthProviders] = useState<OAuthProvider[]>([]);
+    const [oauthProviderStatus, setOauthProviderStatus] = useState<OAuthProviderStatus>('loading');
     const [error, setError] = useState('');
 
     useEffect(() => {
         if (new URLSearchParams(window.location.search).get('oauth2Error') === 'true') {
             setError('Social login failed. Please try again.');
         }
-        api.get('/auth/oauth2/providers')
+        api.get('/auth/oauth2/providers', { timeout: OAUTH_PROVIDER_TIMEOUT_MS })
             .then((res) => {
                 const providers = Array.isArray(res.data.providers) ? res.data.providers : [];
                 setEnabledOAuthProviders(providers);
+                setOauthProviderStatus('ready');
             })
-            .catch(() => setEnabledOAuthProviders(null));
+            .catch(() => setOauthProviderStatus('error'));
     }, []);
 
     const handleLogin = async (e: React.FormEvent) => {
@@ -48,7 +54,15 @@ export default function LoginPage() {
     };
 
     const handleOAuthLogin = (provider: OAuthProvider) => {
-        if (enabledOAuthProviders && !enabledOAuthProviders.includes(provider)) {
+        if (oauthProviderStatus === 'loading') {
+            setError('Social login settings are still loading. Please try again in a moment.');
+            return;
+        }
+        if (oauthProviderStatus === 'error') {
+            setError('The server could not verify social login settings. Please try again later.');
+            return;
+        }
+        if (!enabledOAuthProviders.includes(provider)) {
             setError(`${provider} social login is not configured on the server.`);
             return;
         }
@@ -82,7 +96,7 @@ export default function LoginPage() {
                     </div>
 
                     {error && (
-                        <div className="bg-red-50 border border-red-200 text-red-600 text-sm p-3 rounded-lg mb-5">
+                        <div role="alert" aria-live="assertive" className="bg-red-50 border border-red-200 text-red-600 text-sm p-3 rounded-lg mb-5">
                             {error}
                         </div>
                     )}
@@ -131,7 +145,7 @@ export default function LoginPage() {
                             style={{ background: 'linear-gradient(135deg, #006a2d 0%, #059669 100%)' }}
                         >
                             {loading ? (
-                                <Loader2 className="h-5 w-5 animate-spin" />
+                                <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />
                             ) : (
                                 <>Initialize Session</>
                             )}
@@ -154,7 +168,7 @@ export default function LoginPage() {
                             onClick={() => handleOAuthLogin('github')}
                             className="w-full py-3 rounded-full border border-gray-200 text-gray-800 font-bold text-sm hover:bg-gray-50 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                         >
-                            {oauthLoading === 'github' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Github className="h-4 w-4" />}
+                            {oauthLoading === 'github' ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Github aria-hidden="true" className="h-4 w-4" />}
                             Continue with GitHub
                         </button>
                         <button
@@ -163,7 +177,7 @@ export default function LoginPage() {
                             onClick={() => handleOAuthLogin('google')}
                             className="w-full py-3 rounded-full border border-gray-200 text-gray-800 font-bold text-sm hover:bg-gray-50 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                         >
-                            {oauthLoading === 'google' ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="text-blue-600 font-extrabold">G</span>}
+                            {oauthLoading === 'google' ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <span aria-hidden="true" className="text-blue-600 font-extrabold">G</span>}
                             Continue with Google
                         </button>
                         <button
@@ -172,7 +186,7 @@ export default function LoginPage() {
                             onClick={() => handleOAuthLogin('kakao')}
                             className="w-full py-3 rounded-full bg-[#FEE500] text-[#191919] font-bold text-sm hover:brightness-95 transition-all flex items-center justify-center gap-2 disabled:opacity-60"
                         >
-                            {oauthLoading === 'kakao' ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="text-xs font-black">K</span>}
+                            {oauthLoading === 'kakao' ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <span aria-hidden="true" className="text-xs font-black">K</span>}
                             Continue with Kakao
                         </button>
                     </div>

@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { Leaf, Loader2 } from 'lucide-react';
 import api, { setToken } from '@/lib/api';
 
+const OAUTH_EXCHANGE_TIMEOUT_MS = 10_000;
+
 export default function OAuth2CallbackPage() {
     const router = useRouter();
     const started = useRef(false);
@@ -21,9 +23,16 @@ export default function OAuth2CallbackPage() {
             return;
         }
 
-        api.post('/auth/oauth2/exchange', { code }, { withCredentials: true })
+        api.post('/auth/oauth2/exchange', { code }, {
+            withCredentials: true,
+            timeout: OAUTH_EXCHANGE_TIMEOUT_MS,
+        })
             .then((response) => {
-                setToken(response.data.token);
+                const token = response.data?.token;
+                if (typeof token !== 'string' || token.trim() === '') {
+                    throw new Error('The authentication response did not include a valid token.');
+                }
+                setToken(token);
                 if (response.data.email) {
                     sessionStorage.setItem('userEmail', response.data.email);
                 } else {
@@ -41,7 +50,7 @@ export default function OAuth2CallbackPage() {
 
     return (
         <div className="flex flex-col items-center justify-center min-h-[70vh]">
-            <div className="card w-full max-w-md p-8 text-center">
+            <div role="status" aria-live="polite" className="card w-full max-w-md p-8 text-center">
                 <div className="w-14 h-14 rounded-xl flex items-center justify-center mx-auto mb-4 bg-green-100">
                     <Leaf className="h-7 w-7 text-green-700" />
                 </div>
@@ -55,7 +64,7 @@ export default function OAuth2CallbackPage() {
                     </>
                 ) : (
                     <>
-                        <Loader2 className="h-6 w-6 animate-spin text-green-700 mx-auto" />
+                        <Loader2 aria-hidden="true" className="h-6 w-6 animate-spin text-green-700 mx-auto" />
                         <h1 className="text-xl font-extrabold text-gray-900 mt-4">Signing you in...</h1>
                         <p className="text-sm text-gray-500 mt-2">Completing your social login.</p>
                     </>

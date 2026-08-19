@@ -43,6 +43,7 @@ Thumbs.db
 /frontend/out/
 /frontend/.cache/
 /frontend/build/
+/frontend/tsconfig.tsbuildinfo
 
 # Next.js 환경 설정
 /frontend/.env*.local
