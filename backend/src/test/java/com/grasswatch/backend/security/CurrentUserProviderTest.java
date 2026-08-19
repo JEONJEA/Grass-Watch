@@ -35,6 +35,22 @@ class CurrentUserProviderTest {
     }
 
     @Test
+    void rejectsUnauthenticatedAuthentication() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("42", null));
+
+        assertUnauthorized();
+    }
+
+    @Test
+    void rejectsBlankPrincipal() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(" ", null, AuthorityUtils.NO_AUTHORITIES));
+
+        assertUnauthorized();
+    }
+
+    @Test
     void rejectsAnonymousAuthentication() {
         SecurityContextHolder.getContext().setAuthentication(
                 new AnonymousAuthenticationToken(
