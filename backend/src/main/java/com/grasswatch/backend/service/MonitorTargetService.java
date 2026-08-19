@@ -36,7 +36,7 @@ public class MonitorTargetService {
 
     @Transactional
     public void addTarget(MonitorTargetDto.Request request) {
-        String email = getCurrentEmail();
+        Long userId = getCurrentUserId();
         String name = request.getName() != null ? request.getName().trim() : "";
         String githubId = normalizeId(request.getGithubId());
         String solvedId = normalizeId(request.getSolvedId());
@@ -46,7 +46,7 @@ public class MonitorTargetService {
             throw new IllegalArgumentException("GitHub ID 또는 Solved.ac ID 중 하나는 반드시 입력해야 합니다.");
         }
 
-        User user = userRepository.findByEmail(email)
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
 
         // ID 유효성 검증
@@ -59,9 +59,8 @@ public class MonitorTargetService {
 
         // 그룹 매핑
         TargetGroup group = null;
-        // TODO : groupId가 현재 로그인한 사용자의 그룹인지 확인하지 않음
         if (request.getGroupId() != null) {
-            group = targetGroupRepository.findById(request.getGroupId())
+            group = targetGroupRepository.findByIdAndOwner(request.getGroupId(), user)
                     .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
         }
 
@@ -73,17 +72,17 @@ public class MonitorTargetService {
                 .group(group)
                 .build();
         monitorTargetRepository.save(target);
-        evictUserTargetsCache(email);
+        evictUserTargetsCache(userId);
     }
 
     @Transactional(readOnly = true)
     public List<MonitorTargetDto.Response> getTargets() {
-        String email = getCurrentEmail();
-        User user = userRepository.findByEmail(email)
+        Long userId = getCurrentUserId();
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
 
         // Layer 2: DB 타겟 목록을 Redis에서 우선 조회 (Look-aside)
-        List<MonitorTarget> targets = getTargetsFromCacheOrDb(email, user);
+        List<MonitorTarget> targets = getTargetsFromCacheOrDb(userId, user);
 
         List<MonitorTargetDto.Response> responses = new ArrayList<>();
         for (MonitorTarget target : targets) {
@@ -113,8 +112,8 @@ public class MonitorTargetService {
 
     @Transactional(readOnly = true)
     public MonitorTargetDto.DetailResponse getTargetDetail(String idOrHandle) {
-        String email = getCurrentEmail();
-        User user = userRepository.findByEmail(email)
+        Long userId = getCurrentUserId();
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
 
         MonitorTarget target = null;
@@ -149,7 +148,7 @@ public class MonitorTargetService {
 
     @Transactional
     public void updateTarget(Long id, MonitorTargetDto.Request request) {
-        String email = getCurrentEmail();
+        Long userId = getCurrentUserId();
         String name = request.getName() != null ? request.getName().trim() : "";
         String githubId = normalizeId(request.getGithubId());
         String solvedId = normalizeId(request.getSolvedId());
@@ -162,7 +161,7 @@ public class MonitorTargetService {
         MonitorTarget target = monitorTargetRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("대상을 찾을 수 없습니다."));
 
-        if (!target.getOwner().getEmail().equals(email)) {
+        if (!target.getOwner().getId().equals(userId)) {
             throw new SecurityException("수정 권한이 없습니다.");
         }
 
@@ -180,7 +179,9 @@ public class MonitorTargetService {
         // 그룹 매핑
         TargetGroup group = null;
         if (request.getGroupId() != null) {
-            group = targetGroupRepository.findById(request.getGroupId())
+            User currentUser = userRepository.findById(userId)
+                    .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
+            group = targetGroupRepository.findByIdAndOwner(request.getGroupId(), currentUser)
                     .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
         }
 
@@ -189,25 +190,25 @@ public class MonitorTargetService {
         target.setSolvedId(solvedId);
         target.setGroup(group);
         monitorTargetRepository.save(target);
-        evictUserTargetsCache(email);
+        evictUserTargetsCache(userId);
     }
 
     @Transactional
     public void deleteTarget(Long id) {
-        String email = getCurrentEmail();
+        Long userId = getCurrentUserId();
         MonitorTarget target = monitorTargetRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("대상을 찾을 수 없습니다."));
-        if (!target.getOwner().getEmail().equals(email)) {
+        if (!target.getOwner().getId().equals(userId)) {
             throw new SecurityException("삭제 권한이 없습니다.");
         }
         monitorTargetRepository.delete(target);
-        evictUserTargetsCache(email);
+        evictUserTargetsCache(userId);
     }
 
     // ========== Redis 캐시 헬퍼 메서드 ==========
 
-    private String getCurrentEmail() {
-        return SecurityContextHolder.getContext().getAuthentication().getName();
+    private Long getCurrentUserId() {
+        return Long.parseLong(SecurityContextHolder.getContext().getAuthentication().getName());
     }
 
     /**
@@ -216,13 +217,13 @@ public class MonitorTargetService {
      * 간소화된 Map 형태로 저장합니다.
      */
     @SuppressWarnings("unchecked")
-    private List<MonitorTarget> getTargetsFromCacheOrDb(String email, User user) {
-        String key = USER_TARGETS_PREFIX + email;
+    private List<MonitorTarget> getTargetsFromCacheOrDb(Long userId, User user) {
+        String key = USER_TARGETS_PREFIX + userId;
 
         try {
             Object cached = redisTemplate.opsForValue().get(key);
             if (cached != null) {
-                log.debug("타겟 목록 캐시 히트 (email: {})", email);
+                log.debug("타겟 목록 캐시 히트 (userId: {})", userId);
                 List<Map<String, Object>> rawList = (List<Map<String, Object>>) cached;
                 List<MonitorTarget> targets = new ArrayList<>();
                 for (Map<String, Object> item : rawList) {
@@ -246,11 +247,11 @@ public class MonitorTargetService {
                 return targets;
             }
         } catch (Exception e) {
-            log.warn("타겟 목록 Redis 캐시 조회 실패 (email: {}): {}", email, e.getMessage());
+            log.warn("타겟 목록 Redis 캐시 조회 실패 (userId: {}): {}", userId, e.getMessage());
         }
 
         // Cache Miss: DB에서 조회
-        log.debug("타겟 목록 캐시 미스 → DB 조회 (email: {})", email);
+        log.debug("타겟 목록 캐시 미스 → DB 조회 (userId: {})", userId);
         List<MonitorTarget> targets = monitorTargetRepository.findAllByOwnerOrderByIdAsc(user);
 
         // 엔티티를 간소화된 Map으로 변환하여 Redis에 저장 (LAZY 직렬화 문제 방지)
@@ -269,9 +270,9 @@ public class MonitorTargetService {
                 cacheData.add(item);
             }
             redisTemplate.opsForValue().set(key, cacheData, USER_TARGETS_TTL_MINUTES, TimeUnit.MINUTES);
-            log.debug("타겟 목록 캐시 저장 (email: {}, count: {})", email, targets.size());
+            log.debug("타겟 목록 캐시 저장 (userId: {}, count: {})", userId, targets.size());
         } catch (Exception e) {
-            log.warn("타겟 목록 Redis 캐시 저장 실패 (email: {}): {}", email, e.getMessage());
+            log.warn("타겟 목록 Redis 캐시 저장 실패 (userId: {}): {}", userId, e.getMessage());
         }
 
         return targets;
@@ -280,13 +281,13 @@ public class MonitorTargetService {
     /**
      * 사용자의 타겟 목록 캐시를 무효화합니다.
      */
-    private void evictUserTargetsCache(String email) {
+    private void evictUserTargetsCache(Long userId) {
         try {
-            String key = USER_TARGETS_PREFIX + email;
+            String key = USER_TARGETS_PREFIX + userId;
             redisTemplate.delete(key);
-            log.debug("타겟 목록 캐시 무효화 (email: {})", email);
+            log.debug("타겟 목록 캐시 무효화 (userId: {})", userId);
         } catch (Exception e) {
-            log.warn("타겟 목록 캐시 무효화 실패 (email: {}): {}", email, e.getMessage());
+            log.warn("타겟 목록 캐시 무효화 실패 (userId: {}): {}", userId, e.getMessage());
         }
     }
 

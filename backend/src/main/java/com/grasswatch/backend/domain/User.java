@@ -2,11 +2,15 @@ package com.grasswatch.backend.domain;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.util.Set;
 
 @Entity
-@Table(name = "users")
+@Table(name = "users", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_users_login_type_provider_user_id", columnNames = {"login_type", "provider_user_id"})
+})
 @Getter
 @Setter
 @Builder
@@ -18,10 +22,19 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(unique = true, nullable = false)
+    @Column
     private String email;
 
-    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "login_type", nullable = false, length = 20)
+    @Builder.Default
+    private LoginType loginType = LoginType.LOCAL;
+
+    @Column(name = "provider_user_id", nullable = false)
+    private String providerUserId;
+
+    @Column
     private String password;
 
     @ElementCollection(fetch = FetchType.EAGER)
