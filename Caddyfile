@@ -28,7 +28,8 @@
 		}
 	}
 
-	handle /actuator/* {
+	@actuator path /actuator /actuator/*
+	handle @actuator {
 		respond 404
 	}
 

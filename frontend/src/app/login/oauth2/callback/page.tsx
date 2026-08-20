@@ -42,6 +42,8 @@ export default function OAuth2CallbackPage() {
                 }
                 if (response.data.loginType) {
                     sessionStorage.setItem('loginType', response.data.loginType);
+                } else {
+                    sessionStorage.removeItem('loginType');
                 }
                 notifyAuthStateChanged();
                 router.replace('/');

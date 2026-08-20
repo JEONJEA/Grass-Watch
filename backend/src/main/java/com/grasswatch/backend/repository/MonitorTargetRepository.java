@@ -17,8 +17,6 @@ public interface MonitorTargetRepository extends JpaRepository<MonitorTarget, Lo
     Optional<MonitorTarget> findByIdAndOwner(Long id, User owner);
     Optional<MonitorTarget> findByOwnerAndGithubId(User owner, String githubId);
 
-    long countByGroup(TargetGroup group);
-
     @Modifying
     @Query("UPDATE MonitorTarget t SET t.group = null WHERE t.group = :group")
     void clearGroupByGroup(@Param("group") TargetGroup group);

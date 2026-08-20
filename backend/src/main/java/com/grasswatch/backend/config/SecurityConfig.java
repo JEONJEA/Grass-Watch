@@ -29,8 +29,11 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 @Configuration
 @EnableWebSecurity
@@ -57,7 +60,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(parseAllowedOrigins());
+        config.setAllowedOrigins(parseAllowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
@@ -115,12 +118,45 @@ public class SecurityConfig {
     }
 
     private List<String> parseAllowedOrigins() {
-        return Arrays.stream((allowedOrigins + "," + frontendUrl).split(","))
+        if (allowedOrigins == null || frontendUrl == null) {
+            throw new IllegalStateException("CORS origin 설정은 null일 수 없습니다.");
+        }
+
+        return Arrays.stream((allowedOrigins + "," + frontendUrl).split(",", -1))
                 .map(String::trim)
-                .map(origin -> origin.replaceFirst("/+$", ""))
                 .filter(origin -> !origin.isEmpty())
+                .map(this::validateOrigin)
                 .distinct()
                 .toList();
+    }
+
+    private String validateOrigin(String origin) {
+        if (origin.contains("*")) {
+            throw new IllegalStateException("CORS origin에 wildcard를 사용할 수 없습니다: " + origin);
+        }
+
+        try {
+            URI parsed = new URI(origin);
+            String scheme = parsed.getScheme();
+            String path = parsed.getPath();
+            if (scheme == null
+                    || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+                    || parsed.getHost() == null
+                    || parsed.getUserInfo() != null
+                    || parsed.getQuery() != null
+                    || parsed.getFragment() != null
+                    || (path != null && !path.isEmpty() && !path.equals("/"))) {
+                throw new IllegalStateException("CORS origin은 http 또는 https origin이어야 합니다: " + origin);
+            }
+
+            String normalized = scheme.toLowerCase(Locale.ROOT) + "://" + parsed.getRawAuthority();
+            if (normalized.endsWith("/")) {
+                return normalized.substring(0, normalized.length() - 1);
+            }
+            return normalized;
+        } catch (URISyntaxException | IllegalArgumentException exception) {
+            throw new IllegalStateException("CORS origin 형식이 올바르지 않습니다: " + origin, exception);
+        }
     }
 
     private void writeError(jakarta.servlet.http.HttpServletResponse response,

@@ -12,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -45,15 +44,13 @@ public class TargetGroupService {
     @Transactional(readOnly = true)
     public List<TargetGroupDto.Response> getGroups() {
         User user = findCurrentUser(currentUserProvider.getCurrentUserId());
-        List<TargetGroupDto.Response> responses = new ArrayList<>();
-        for (TargetGroup group : targetGroupRepository.findAllByOwnerOrderByIdAsc(user)) {
-            responses.add(TargetGroupDto.Response.builder()
-                    .id(group.getId())
-                    .name(group.getName())
-                    .targetCount(monitorTargetRepository.countByGroup(group))
-                    .build());
-        }
-        return responses;
+        return targetGroupRepository.findAllWithTargetCountByOwner(user).stream()
+                .map(group -> TargetGroupDto.Response.builder()
+                        .id(group.getId())
+                        .name(group.getName())
+                        .targetCount(group.getTargetCount())
+                        .build())
+                .toList();
     }
 
     @Transactional
