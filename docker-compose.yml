@@ -44,7 +44,7 @@ services:
     logging: *default-logging
 
   backend:
-    image: ${BACKEND_IMAGE:-jeonjea/my-project-back-api:latest}
+    image: ${BACKEND_IMAGE:?BACKEND_IMAGE must use a commit SHA tag or digest}
     container_name: grass_watch_backend
     restart: unless-stopped
     depends_on:
@@ -74,7 +74,7 @@ services:
     logging: *default-logging
 
   frontend:
-    image: ${FRONTEND_IMAGE:-jeonjea/my-project-front-web:latest}
+    image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE must use a commit SHA tag or digest}
     container_name: grass_watch_frontend
     restart: unless-stopped
     depends_on:

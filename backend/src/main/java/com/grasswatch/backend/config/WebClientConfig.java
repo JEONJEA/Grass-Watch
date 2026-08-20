@@ -16,14 +16,14 @@ import java.util.concurrent.TimeUnit;
 public class WebClientConfig {
 
     @Bean
-    public WebClient webClient() {
+    public WebClient webClient(WebClient.Builder webClientBuilder) {
         HttpClient httpClient = HttpClient.create()
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 3_000)
                 .responseTimeout(Duration.ofSeconds(8))
                 .doOnConnected(connection -> connection
                         .addHandlerLast(new ReadTimeoutHandler(8, TimeUnit.SECONDS))
                         .addHandlerLast(new WriteTimeoutHandler(8, TimeUnit.SECONDS)));
-        return WebClient.builder()
+        return webClientBuilder
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .build();
     }

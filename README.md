@@ -34,11 +34,13 @@ cd backend
 테스트 Compose를 사용할 때는 운영 데이터와 분리된 `mysql-test-data`를 사용합니다.
 
 ```bash
-export DB_ROOT_PASSWORD=TestRootPassword123
+export DB_ROOT_PASSWORD="$(openssl rand -hex 24)"
 export DB_USERNAME=grass_watch_test
-export DB_PASSWORD=TestDatabasePassword123
-export REDIS_PASSWORD=TestRedisPassword123
+export DB_PASSWORD="$(openssl rand -hex 24)"
+export REDIS_PASSWORD="$(openssl rand -hex 24)"
 export JWT_SECRET="$(openssl rand -base64 48)"
+docker compose -f docker-compose.test.yml down
+if [ -d mysql-test-data ]; then mv mysql-test-data "mysql-test-data.backup.$(date +%s)"; fi
 docker compose -f docker-compose.test.yml up -d --build --wait
 ```
 
@@ -65,7 +67,7 @@ docker compose -f docker-compose.test.yml up -d --build --wait
 - `REDIS_PASSWORD`
 - `JWT_SECRET`: Base64 디코딩 후 최소 32바이트
 - `GITHUB_TOKEN`: GitHub API rate limit 완화를 위해 권장
-- `BACKEND_IMAGE`, `FRONTEND_IMAGE`: 가능하면 변경 불가능한 commit SHA 태그
+- `BACKEND_IMAGE`, `FRONTEND_IMAGE`: 반드시 검증된 commit SHA 태그 또는 digest를 사용
 
 Flyway는 신규 DB에 V1 스키마를 만들며, 기존 Hibernate 스키마는 version 0으로 baseline한 뒤 V1을 적용합니다. V1은 잘못 연결된 교차 사용자 그룹 관계를 `NULL`로 정리하고 DB 복합 외래키로 재발을 차단합니다.
 
@@ -79,9 +81,9 @@ Flyway는 신규 DB에 V1 스키마를 만들며, 기존 Hibernate 스키마는 
 - `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`
 - `SERVER_IP`, `SERVER_USER`, `SERVER_SSH_KEY`
 
-`CI` 워크플로는 백엔드 테스트·JAR, 프런트엔드 lint·test·production build, 운영 의존성 audit를 검증합니다. 수동 `CI/CD Pipeline`은 검증된 SHA 이미지만 배포하며, Compose 또는 헬스체크 실패 시 이전 `.env`의 이미지로 복구합니다.
+`CI` 워크플로는 백엔드 테스트·JAR, 프런트엔드 lint·test·production build, 운영 의존성 audit를 검증합니다. 수동 `CI/CD Pipeline`은 검증된 불변 이미지만 배포하며, Compose 또는 헬스체크 실패 시 이전 `.env`의 이미지로 복구한 뒤 컨테이너 readiness와 Caddy HTTPS를 다시 확인합니다.
 
-이전에 노출된 DB/JWT 자격증명이 있다면 일반 배포 전에 `Rotate Production JWT and Database Credentials` 워크플로로 폐기해야 합니다. JWT 교체 시 기존 로그인 토큰은 모두 무효화됩니다.
+이전에 노출된 DB/JWT 자격증명이 있다면 일반 배포 전에 GitHub의 `JWT_SECRET`을 현재 운영 값과 다른 새 값으로 변경한 뒤 `Rotate Production JWT and Database Credentials` 워크플로로 폐기해야 합니다. 워크플로는 두 값이 같으면 중단하며, JWT 교체 시 기존 로그인 토큰은 모두 무효화됩니다.
 
 ## 운영 점검
 
