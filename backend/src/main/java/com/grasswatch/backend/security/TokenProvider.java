@@ -57,8 +57,8 @@ public class TokenProvider implements InitializingBean {
         }
     }
 
-    public String createToken(Authentication authentication) {
-        String authorities = authentication.getAuthorities().stream()
+    public String createToken(Long userId, Collection<? extends GrantedAuthority> authorities) {
+        String authorityClaim = authorities.stream()
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.joining(","));
 
@@ -66,8 +66,8 @@ public class TokenProvider implements InitializingBean {
         Date validity = new Date(now + this.tokenValidityInMilliseconds);
 
         return Jwts.builder()
-                .subject(authentication.getName())
-                .claim(AUTHORITIES_KEY, authorities)
+                .subject(String.valueOf(userId))
+                .claim(AUTHORITIES_KEY, authorityClaim)
                 .signWith(key)
                 .issuedAt(new Date(now))
                 .expiration(validity)
@@ -94,7 +94,8 @@ public class TokenProvider implements InitializingBean {
 
     public boolean validateToken(String token) {
         try {
-            Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
+            Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            Long.parseLong(claims.getSubject());
             return true;
         } catch (io.jsonwebtoken.security.SecurityException | MalformedJwtException e) {
             log.info("잘못된 JWT 서명입니다.");

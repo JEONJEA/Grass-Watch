@@ -4,6 +4,12 @@ GitHub 및 Solved.ac 사용자의 오늘 활동과 최근 잔디를 모니터링
 
 ## 구성
 
+- 등록된 사용자의 오늘 GitHub/Solved.ac 활동 조회
+- 최근 1년 GitHub 및 Solved.ac 잔디 시각화
+- GitHub/Solved.ac ID 유효성 검사
+- JWT 기반 인증
+- 일반 로그인, GitHub, Google, Kakao를 각각 독립 계정으로 지원
+- 모니터링 대상 그룹 관리
 - Backend: Java 21, Spring Boot 4.1, Spring Security, JPA, Flyway
 - Frontend: Node.js 24, Next.js 16, React 19, TypeScript
 - Data: MySQL 8.4, authenticated Redis 7
@@ -11,6 +17,22 @@ GitHub 및 Solved.ac 사용자의 오늘 활동과 최근 잔디를 모니터링
 - Delivery: Docker Compose, GitHub Actions, 헬스체크 기반 롤백
 
 운영 환경에서는 Caddy만 80/443 포트를 공개합니다. 프런트엔드, 백엔드, MySQL, Redis는 내부 Docker 네트워크에만 연결됩니다.
+
+## 로컬 실행 방법
+
+### 백엔드
+
+```powershell
+cd backend
+.\run-local.ps1
+```
+
+### 프런트엔드
+
+```powershell
+cd frontend
+npm run dev
+```
 
 ## 개발 및 검증
 
@@ -36,6 +58,44 @@ cd backend
 ```bash
 export DB_ROOT_PASSWORD="$(openssl rand -hex 24)"
 export DB_USERNAME=grass_watch_test
+export DB_PASSWORD="$(openssl rand -hex 24)"
+export REDIS_PASSWORD="$(openssl rand -hex 24)"
+docker compose up -d --build
+docker compose ps
+```
+
+- Frontend: http://localhost:3000
+- Backend: http://localhost:8080
+- MySQL host port: 3307
+- Redis host port: 6379
+
+소셜 로그인을 사용하려면 `.env`에 각 OAuth provider의 client ID와 secret을 설정하고, provider 콘솔에 아래 callback URL을 등록합니다.
+
+```text
+http://localhost:8080/login/oauth2/code/github
+http://localhost:8080/login/oauth2/code/google
+http://localhost:8080/login/oauth2/code/kakao
+```
+
+일반 로그인 계정과 각 소셜 계정은 이메일이 같아도 서로 합쳐지지 않습니다. 계정 식별은 일반 로그인은 이메일, 소셜 로그인은 provider별 사용자 ID를 사용합니다.
+
+백엔드만 로컬에서 실행할 때는 PowerShell에서 아래 스크립트를 사용합니다. 이 스크립트가 루트 `.env`를 읽어 DB·JWT·OAuth 환경변수를 현재 프로세스에 주입합니다.
+
+```powershell
+.\backend\run-local.ps1
+```
+
+기본 JDBC 주소는 로컬 Compose와 같은 `localhost:3307/grass_watch`입니다. `GITHUB_*`, `GOOGLE_*`, `KAKAO_*` 값이 등록되어야 해당 소셜 로그인이 실제로 동작합니다. 로그인 화면의 세 버튼은 설정 여부와 관계없이 항상 표시됩니다.
+
+로컬 HTTP 환경에서는 `OAUTH2_COOKIE_SECURE=false`를 사용합니다. HTTPS 운영 환경에서는 반드시 `true`로 설정해야 합니다. `FLYWAY_BASELINE_ON_MIGRATE`는 정상적으로 마이그레이션 이력이 관리되는 환경에서는 `false`로 유지하고, 기존 비어 있지 않은 데이터베이스를 Flyway에 최초 편입하는 경우에만 검토 후 일시적으로 활성화합니다.
+
+## 테스트 Compose
+
+테스트 스택도 비밀값을 명시적으로 요구합니다.
+
+```bash
+export DB_ROOT_PASSWORD="$(openssl rand -hex 24)"
+export DB_USERNAME="grass_watch_test"
 export DB_PASSWORD="$(openssl rand -hex 24)"
 export REDIS_PASSWORD="$(openssl rand -hex 24)"
 export JWT_SECRET="$(openssl rand -base64 48)"

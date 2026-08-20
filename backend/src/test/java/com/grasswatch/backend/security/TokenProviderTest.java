@@ -1,8 +1,6 @@
 package com.grasswatch.backend.security;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.util.Base64;
@@ -49,15 +47,9 @@ class TokenProviderTest {
         TokenProvider provider = new TokenProvider(validSecret, 60);
         provider.afterPropertiesSet();
 
-        Authentication authentication = new UsernamePasswordAuthenticationToken(
-                "audit@example.com",
-                "",
-                List.of(new SimpleGrantedAuthority("ROLE_USER"))
-        );
-
-        String token = provider.createToken(authentication);
+        String token = provider.createToken(42L, List.of(new SimpleGrantedAuthority("ROLE_USER")));
 
         assertTrue(provider.validateToken(token));
-        assertEquals("audit@example.com", provider.getAuthentication(token).getName());
+        assertEquals("42", provider.getAuthentication(token).getName());
     }
 }

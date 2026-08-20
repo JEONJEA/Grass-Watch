@@ -7,6 +7,7 @@ import com.grasswatch.backend.dto.MonitorTargetDto;
 import com.grasswatch.backend.repository.MonitorTargetRepository;
 import com.grasswatch.backend.repository.TargetGroupRepository;
 import com.grasswatch.backend.repository.UserRepository;
+import com.grasswatch.backend.security.CurrentUserProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,8 +16,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -36,6 +35,7 @@ class MonitorTargetServiceTest {
     @Mock StringRedisTemplate redisTemplate;
     @Mock tools.jackson.databind.ObjectMapper objectMapper;
     @Mock CacheInvalidationService cacheInvalidationService;
+    @Mock CurrentUserProvider currentUserProvider;
 
     @InjectMocks MonitorTargetService monitorTargetService;
 
@@ -44,14 +44,8 @@ class MonitorTargetServiceTest {
     @BeforeEach
     void setUpAuthentication() {
         currentUser = User.builder().id(10L).email("owner@example.com").build();
-        SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(currentUser.getEmail(), ""));
-        when(userRepository.findByEmail(currentUser.getEmail())).thenReturn(Optional.of(currentUser));
-    }
-
-    @AfterEach
-    void clearAuthentication() {
-        SecurityContextHolder.clearContext();
+        when(currentUserProvider.getCurrentUserId()).thenReturn(currentUser.getId());
+        when(userRepository.findById(currentUser.getId())).thenReturn(Optional.of(currentUser));
     }
 
     @Test

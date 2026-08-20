@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Leaf, LogOut, User } from 'lucide-react';
-import { isAuthenticated, clearToken } from '@/lib/api';
+import { AUTH_STATE_CHANGED_EVENT, isAuthenticated, clearToken } from '@/lib/api';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -13,17 +13,29 @@ export default function Navbar() {
     const [userEmail, setUserEmail] = useState('');
 
     useEffect(() => {
-        const hydrateSession = window.setTimeout(() => {
+        const syncSession = () => {
             setIsAuth(isAuthenticated());
-            const email = sessionStorage.getItem('userEmail');
-            if (email) setUserEmail(email);
+            setUserEmail(sessionStorage.getItem('userEmail') || '');
+        };
+
+        const hydrateSession = window.setTimeout(() => {
+            syncSession();
         }, 0);
-        return () => window.clearTimeout(hydrateSession);
+
+        window.addEventListener(AUTH_STATE_CHANGED_EVENT, syncSession);
+        window.addEventListener('storage', syncSession);
+
+        return () => {
+            window.clearTimeout(hydrateSession);
+            window.removeEventListener(AUTH_STATE_CHANGED_EVENT, syncSession);
+            window.removeEventListener('storage', syncSession);
+        };
     }, []);
 
     const handleLogout = () => {
-        clearToken();
         sessionStorage.removeItem('userEmail');
+        sessionStorage.removeItem('loginType');
+        clearToken();
         setIsAuth(false);
         toast.success('Logged out successfully');
         router.push('/login');
@@ -66,7 +78,7 @@ export default function Navbar() {
                                 className="px-5 py-2 text-white font-bold text-sm rounded-full hover:opacity-90 transition-all"
                                 style={{ background: 'linear-gradient(135deg, #006a2d 0%, #059669 100%)' }}
                             >
-                                Logout
+                                Login
                             </Link>
                         )}
                     </div>

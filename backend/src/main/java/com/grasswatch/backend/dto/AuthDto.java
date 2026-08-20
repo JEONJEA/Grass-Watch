@@ -5,7 +5,21 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.*;
 
+import java.util.List;
 public class AuthDto {
+
+    @Getter
+    @AllArgsConstructor
+    public static class OAuthProvidersResponse {
+        private List<String> providers;
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class OAuthCodeExchangeRequest {
+        private String code;
+    }
 
     @Getter
     @Setter
@@ -46,5 +60,8 @@ public class AuthDto {
     @NoArgsConstructor
     public static class TokenResponse {
         private String token;
+        private Long userId;
+        private String email;
+        private String loginType;
     }
 }

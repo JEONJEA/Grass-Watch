@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -45,11 +44,7 @@ class GrassWatchApplicationTests {
                 Base64.getEncoder().encodeToString(oldSecretBytes), 60);
         oldTokenProvider.afterPropertiesSet();
 
-        String oldToken = oldTokenProvider.createToken(
-                new UsernamePasswordAuthenticationToken(
-                        "audit@example.com",
-                        "",
-                        List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+        String oldToken = oldTokenProvider.createToken(42L, List.of(new SimpleGrantedAuthority("ROLE_USER")));
 
         mockMvc.perform(get("/api/targets")
                         .header("Authorization", "Bearer " + oldToken))
