@@ -11,54 +11,83 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Verify release candidate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test backend
+        working-directory: backend
+        run: ./gradlew test bootJar --no-daemon
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+          npm audit --omit=dev --audit-level=high
+
   build-and-push:
-    name: Build & Push Docker Images
+    name: Build and push immutable images
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Validate required secrets
         env:
+          APP_DOMAIN: ${{ secrets.APP_DOMAIN }}
+          MYSQL_IMAGE: ${{ secrets.MYSQL_IMAGE }}
           DB_ROOT_PASSWORD: ${{ secrets.DB_ROOT_PASSWORD }}
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          NEXT_PUBLIC_API_URL: http://${{ secrets.SERVER_IP }}:8080
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
           set -euo pipefail
-          for name in DB_ROOT_PASSWORD DB_USERNAME DB_PASSWORD JWT_SECRET NEXT_PUBLIC_API_URL DOCKERHUB_USERNAME; do
+          for name in APP_DOMAIN MYSQL_IMAGE DB_ROOT_PASSWORD DB_USERNAME DB_PASSWORD REDIS_PASSWORD JWT_SECRET DOCKERHUB_USERNAME; do
             eval "value=\${$name}"
             if [ -z "$value" ]; then
               echo "Required secret is missing: $name" >&2
               exit 1
             fi
           done
-
+          case "$APP_DOMAIN" in
+            *[!A-Za-z0-9.-]*|.*|*.) echo "APP_DOMAIN must be a bare DNS name." >&2; exit 1 ;;
+          esac
+          case "$MYSQL_IMAGE" in
+            mysql:8.4|mysql:8.4@sha256:*) ;;
+            *) echo "MYSQL_IMAGE must select the reviewed MySQL 8.4 LTS image." >&2; exit 1 ;;
+          esac
           case "$DB_USERNAME" in
             *[!A-Za-z0-9_]*|'') echo "DB_USERNAME must contain only letters, digits, and underscores." >&2; exit 1 ;;
           esac
-          case "$DB_PASSWORD$DB_ROOT_PASSWORD" in
-            *[!A-Za-z0-9]*|'') echo "Database passwords must be alphanumeric for the rotation workflow." >&2; exit 1 ;;
+          case "$DB_PASSWORD$DB_ROOT_PASSWORD$REDIS_PASSWORD" in
+            *[!A-Za-z0-9]*|'') echo "Database and Redis passwords must be alphanumeric." >&2; exit 1 ;;
           esac
-          case "$JWT_SECRET" in
-            *[!A-Za-z0-9+/=]*|'') echo "JWT_SECRET must contain only Base64 characters." >&2; exit 1 ;;
-          esac
-          case "$NEXT_PUBLIC_API_URL" in
-            *[[:space:]]*|'') echo "NEXT_PUBLIC_API_URL must not contain whitespace." >&2; exit 1 ;;
-            http://*|https://*) ;;
-            *) echo "NEXT_PUBLIC_API_URL must be an HTTP(S) URL." >&2; exit 1 ;;
-          esac
-
           jwt_bytes=$(printf '%s' "$JWT_SECRET" | base64 --decode 2>/dev/null | wc -c | tr -d ' ')
           if [ "$jwt_bytes" -lt 32 ]; then
             echo "JWT_SECRET must be valid Base64 and decode to at least 32 bytes." >&2
             exit 1
           fi
 
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -69,9 +98,7 @@ jobs:
           context: ./backend
           file: ./backend/Dockerfile
           push: true
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:${{ github.sha }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:latest
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:${{ github.sha }}
 
       - name: Build and push frontend image
         uses: docker/build-push-action@v6
@@ -79,105 +106,117 @@ jobs:
           context: ./frontend
           file: ./frontend/Dockerfile
           push: true
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:${{ github.sha }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:latest
-          build-args: |
-            NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }}
+          build-args: INTERNAL_API_URL=http://backend:8080
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:${{ github.sha }}
 
   deploy:
-    name: Deploy to Server
+    name: Deploy with health-checked rollback
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Copy Compose file
-        uses: appleboy/scp-action@v0.1.4
+      - name: Copy deployment manifests
+        uses: appleboy/scp-action@8a92fcdb1eb4ffbf538b2fa286739760aac8a95b
         with:
           host: ${{ secrets.SERVER_IP }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          source: docker-compose.yml
+          source: "docker-compose.yml,Caddyfile"
           target: grass_watch
 
       - name: Deploy project containers
-        uses: appleboy/ssh-action@v0.1.10
+        uses: appleboy/ssh-action@334f9259f2f8eb3376d33fa4c684fff373f2c2a6
         env:
+          APP_DOMAIN: ${{ secrets.APP_DOMAIN }}
+          MYSQL_IMAGE: ${{ secrets.MYSQL_IMAGE }}
           DB_ROOT_PASSWORD: ${{ secrets.DB_ROOT_PASSWORD }}
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          NEXT_PUBLIC_API_URL: http://${{ secrets.SERVER_IP }}:8080
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BACKEND_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/my-project-back-api:${{ github.sha }}
           FRONTEND_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/my-project-front-web:${{ github.sha }}
         with:
           host: ${{ secrets.SERVER_IP }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          envs: DB_ROOT_PASSWORD,DB_USERNAME,DB_PASSWORD,JWT_SECRET,NEXT_PUBLIC_API_URL,BACKEND_IMAGE,FRONTEND_IMAGE
+          envs: APP_DOMAIN,MYSQL_IMAGE,DB_ROOT_PASSWORD,DB_USERNAME,DB_PASSWORD,REDIS_PASSWORD,JWT_SECRET,GITHUB_TOKEN,BACKEND_IMAGE,FRONTEND_IMAGE
           script_stop: true
           script: |
             set -eu
             cd ~/grass_watch
             umask 077
             if [ ! -f .credentials-rotated ]; then
-              echo "Initial credential rotation has not completed. Run the rotation workflow first." >&2
+              echo "Initial credential rotation has not completed." >&2
               exit 1
             fi
 
+            had_previous=false
+            if [ -f .env ]; then
+              cp .env .env.previous
+              had_previous=true
+            fi
+
+            rollback() {
+              echo "Deployment failed; restoring the previous release." >&2
+              if [ "$had_previous" = true ]; then
+                mv .env.previous .env
+                sudo docker compose pull || true
+                if ! sudo docker compose up -d --remove-orphans --wait --wait-timeout 180; then
+                  echo "Rollback containers did not become healthy." >&2
+                fi
+                if ! sudo docker exec grass_watch_backend curl --fail --silent \
+                        http://localhost:8080/actuator/health/readiness >/dev/null; then
+                  echo "Rollback backend readiness check failed." >&2
+                fi
+                if ! curl --fail --silent --show-error --resolve "$APP_DOMAIN:443:127.0.0.1" \
+                        "https://$APP_DOMAIN/" >/dev/null; then
+                  echo "Rollback Caddy HTTPS check failed." >&2
+                fi
+              fi
+              sudo docker compose ps || true
+              sudo docker compose logs --tail 100 backend frontend caddy || true
+            }
+
             env_tmp=".env.tmp.$$"
             trap 'rm -f "$env_tmp"' EXIT
-            printf 'DB_ROOT_PASSWORD=%s\n' "$DB_ROOT_PASSWORD" > "$env_tmp"
+            printf 'APP_DOMAIN=%s\n' "$APP_DOMAIN" > "$env_tmp"
+            printf 'MYSQL_IMAGE=%s\n' "$MYSQL_IMAGE" >> "$env_tmp"
+            printf 'DB_ROOT_PASSWORD=%s\n' "$DB_ROOT_PASSWORD" >> "$env_tmp"
             printf 'DB_USERNAME=%s\n' "$DB_USERNAME" >> "$env_tmp"
             printf 'DB_PASSWORD=%s\n' "$DB_PASSWORD" >> "$env_tmp"
+            printf 'REDIS_PASSWORD=%s\n' "$REDIS_PASSWORD" >> "$env_tmp"
             printf 'JWT_SECRET=%s\n' "$JWT_SECRET" >> "$env_tmp"
-            printf 'NEXT_PUBLIC_API_URL=%s\n' "$NEXT_PUBLIC_API_URL" >> "$env_tmp"
+            printf 'GITHUB_TOKEN=%s\n' "$GITHUB_TOKEN" >> "$env_tmp"
             printf 'BACKEND_IMAGE=%s\n' "$BACKEND_IMAGE" >> "$env_tmp"
             printf 'FRONTEND_IMAGE=%s\n' "$FRONTEND_IMAGE" >> "$env_tmp"
             chmod 600 "$env_tmp"
             mv "$env_tmp" .env
             trap - EXIT
 
-            sudo docker compose config --quiet
-            sudo docker compose pull
-            sudo docker compose up -d --remove-orphans
-
-            sudo docker exec -e "MYSQL_PWD=$DB_PASSWORD" grass_watch_db \
-              mysql -h 127.0.0.1 -u "$DB_USERNAME" grass_watch -e "SELECT 1;" >/dev/null
-
-            backend_ready=false
-            for attempt in $(seq 1 60); do
-              status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/targets || true)
-              if [ "$status" = "200" ] || [ "$status" = "401" ] || [ "$status" = "403" ]; then
-                backend_ready=true
-                break
-              fi
-              sleep 2
-            done
-            if [ "$backend_ready" != "true" ]; then
-              echo "Backend did not become ready." >&2
-              sudo docker compose ps
-              sudo docker compose logs --tail 100 backend
+            if ! sudo docker compose config --quiet || \
+               ! sudo docker compose pull || \
+               ! sudo docker compose up -d --remove-orphans --wait --wait-timeout 180; then
+              rollback
               exit 1
             fi
 
-            frontend_ready=false
-            for attempt in $(seq 1 30); do
-              status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/ || true)
-              if [ "$status" = "200" ]; then
-                frontend_ready=true
-                break
-              fi
-              sleep 2
-            done
-            if [ "$frontend_ready" != "true" ]; then
-              echo "Frontend did not become ready." >&2
-              sudo docker compose ps
-              sudo docker compose logs --tail 100 frontend
+            if ! sudo docker exec grass_watch_backend curl --fail --silent \
+                    http://localhost:8080/actuator/health/readiness >/dev/null; then
+              rollback
               exit 1
             fi
 
+            if ! curl --fail --silent --show-error --resolve "$APP_DOMAIN:443:127.0.0.1" \
+                    "https://$APP_DOMAIN/" >/dev/null; then
+              rollback
+              exit 1
+            fi
+
+            rm -f .env.previous
+            sudo docker image prune -f --filter "until=168h"
             sudo docker compose ps
-            echo "Deployment completed without touching unrelated containers."

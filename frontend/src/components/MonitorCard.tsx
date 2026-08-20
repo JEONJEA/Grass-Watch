@@ -11,11 +11,13 @@ interface MonitorCardProps {
     planted: boolean;
     githubPlanted: boolean;
     solvedPlanted: boolean;
+    githubStatus?: 'ACTIVE' | 'INACTIVE' | 'UNKNOWN';
+    solvedStatus?: 'ACTIVE' | 'INACTIVE' | 'UNKNOWN';
     onDelete: (id: number) => void;
     onEdit: (target: { id: number; name: string; githubId?: string; solvedId?: string }) => void;
 }
 
-export default function MonitorCard({ id, name, githubId, solvedId, planted, githubPlanted, solvedPlanted, onDelete, onEdit }: MonitorCardProps) {
+export default function MonitorCard({ id, name, githubId, solvedId, planted, githubPlanted, solvedPlanted, githubStatus, solvedStatus, onDelete, onEdit }: MonitorCardProps) {
     return (
         <div
             className={`group relative bg-white rounded-xl border transition-all duration-200 hover:shadow-lg ${
@@ -73,24 +75,28 @@ export default function MonitorCard({ id, name, githubId, solvedId, planted, git
                     <div className="flex items-center space-x-3">
                         {githubId && (
                             <div className="flex items-center space-x-1.5">
-                                <div className={`h-2 w-2 rounded-full ${githubPlanted ? 'bg-green-500 animate-pulse' : 'bg-gray-200'}`} />
-                                <span className={`text-xs font-semibold ${githubPlanted ? 'text-green-600' : 'text-gray-400'}`}>
-                                    GitHub
+                                <div className={`h-2 w-2 rounded-full ${githubStatus === 'UNKNOWN' ? 'bg-amber-400' : githubPlanted ? 'bg-green-500 animate-pulse' : 'bg-gray-200'}`} />
+                                <span className={`text-xs font-semibold ${githubStatus === 'UNKNOWN' ? 'text-amber-600' : githubPlanted ? 'text-green-600' : 'text-gray-400'}`}>
+                                    {githubStatus === 'UNKNOWN' ? 'GitHub unavailable' : 'GitHub'}
                                 </span>
                             </div>
                         )}
                         {solvedId && (
                             <div className="flex items-center space-x-1.5">
-                                <div className={`h-2 w-2 rounded-full ${solvedPlanted ? 'bg-blue-500 animate-pulse' : 'bg-gray-200'}`} />
-                                <span className={`text-xs font-semibold ${solvedPlanted ? 'text-blue-500' : 'text-gray-400'}`}>
-                                    BOJ
+                                <div className={`h-2 w-2 rounded-full ${solvedStatus === 'UNKNOWN' ? 'bg-amber-400' : solvedPlanted ? 'bg-blue-500 animate-pulse' : 'bg-gray-200'}`} />
+                                <span className={`text-xs font-semibold ${solvedStatus === 'UNKNOWN' ? 'text-amber-600' : solvedPlanted ? 'text-blue-500' : 'text-gray-400'}`}>
+                                    {solvedStatus === 'UNKNOWN' ? 'BOJ unavailable' : 'BOJ'}
                                 </span>
                             </div>
                         )}
                     </div>
 
                     <div>
-                        {planted ? (
+                        {githubStatus === 'UNKNOWN' || solvedStatus === 'UNKNOWN' ? (
+                            <span className="text-xs font-medium text-amber-600">
+                                Status partial
+                            </span>
+                        ) : planted ? (
                             <span className="text-xs font-bold text-green-700 bg-green-50 px-2.5 py-1 rounded-full">
                                 Active Today
                             </span>

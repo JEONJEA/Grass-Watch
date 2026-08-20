@@ -22,7 +22,7 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column
+    @Column(length = 255)
     private String email;
 
     @Enumerated(EnumType.STRING)
@@ -34,7 +34,7 @@ public class User {
     @Column(name = "provider_user_id", nullable = false)
     private String providerUserId;
 
-    @Column
+    @Column(length = 255)
     private String password;
 
     @ElementCollection(fetch = FetchType.EAGER)

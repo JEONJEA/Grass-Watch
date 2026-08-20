@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Leaf, Loader2 } from 'lucide-react';
-import api, { setToken } from '@/lib/api';
+import api, { notifyAuthStateChanged, setToken } from '@/lib/api';
 
 const OAUTH_EXCHANGE_TIMEOUT_MS = 10_000;
 
@@ -14,14 +14,16 @@ export default function OAuth2CallbackPage() {
     const [error, setError] = useState('');
 
     useEffect(() => {
-        if (started.current) return;
-        started.current = true;
-
         const code = new URLSearchParams(window.location.search).get('code');
         if (!code) {
-            setError('The social login code is missing or invalid.');
-            return;
+            const errorTimer = window.setTimeout(() => {
+                setError('The social login code is missing or invalid.');
+            }, 0);
+            return () => window.clearTimeout(errorTimer);
         }
+
+        if (started.current) return;
+        started.current = true;
 
         api.post('/auth/oauth2/exchange', { code }, {
             withCredentials: true,
@@ -40,7 +42,10 @@ export default function OAuth2CallbackPage() {
                 }
                 if (response.data.loginType) {
                     sessionStorage.setItem('loginType', response.data.loginType);
+                } else {
+                    sessionStorage.removeItem('loginType');
                 }
+                notifyAuthStateChanged();
                 router.replace('/');
             })
             .catch(() => {

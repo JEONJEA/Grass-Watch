@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { X, Plus, Pencil, Trash2, Loader2, FolderOpen, Check } from 'lucide-react';
-import api from '@/lib/api';
+import api, { getApiErrorMessage } from '@/lib/api';
 import { toast } from 'sonner';
 
 interface Group {
@@ -27,23 +27,7 @@ export default function GroupManageModal({ isOpen, onClose, onGroupsChanged }: G
     const backdropRef = useRef<HTMLDivElement>(null);
     const newGroupInputRef = useRef<HTMLInputElement>(null);
 
-    useEffect(() => {
-        if (isOpen) {
-            fetchGroups();
-            setTimeout(() => newGroupInputRef.current?.focus(), 100);
-        }
-    }, [isOpen]);
-
-    // ESC 키로 닫기
-    useEffect(() => {
-        const handleEsc = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && isOpen) onClose();
-        };
-        window.addEventListener('keydown', handleEsc);
-        return () => window.removeEventListener('keydown', handleEsc);
-    }, [isOpen, onClose]);
-
-    const fetchGroups = async () => {
+    const fetchGroups = useCallback(async () => {
         setLoading(true);
         try {
             const res = await api.get('/groups');
@@ -53,7 +37,27 @@ export default function GroupManageModal({ isOpen, onClose, onGroupsChanged }: G
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        if (!isOpen) return;
+
+        const loadTimer = window.setTimeout(() => void fetchGroups(), 0);
+        const focusTimer = window.setTimeout(() => newGroupInputRef.current?.focus(), 100);
+        return () => {
+            window.clearTimeout(loadTimer);
+            window.clearTimeout(focusTimer);
+        };
+    }, [fetchGroups, isOpen]);
+
+    // ESC 키로 닫기
+    useEffect(() => {
+        const handleEsc = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && isOpen) onClose();
+        };
+        window.addEventListener('keydown', handleEsc);
+        return () => window.removeEventListener('keydown', handleEsc);
+    }, [isOpen, onClose]);
 
     const handleCreate = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -66,8 +70,8 @@ export default function GroupManageModal({ isOpen, onClose, onGroupsChanged }: G
             setNewGroupName('');
             fetchGroups();
             onGroupsChanged();
-        } catch (err: any) {
-            toast.error(err.response?.data?.message || '그룹 생성에 실패했습니다.');
+        } catch (err: unknown) {
+            toast.error(getApiErrorMessage(err, '그룹 생성에 실패했습니다.'));
         } finally {
             setCreating(false);
         }
@@ -81,8 +85,8 @@ export default function GroupManageModal({ isOpen, onClose, onGroupsChanged }: G
             setEditingId(null);
             fetchGroups();
             onGroupsChanged();
-        } catch (err: any) {
-            toast.error(err.response?.data?.message || '그룹 수정에 실패했습니다.');
+        } catch (err: unknown) {
+            toast.error(getApiErrorMessage(err, '그룹 수정에 실패했습니다.'));
         }
     };
 
@@ -93,8 +97,8 @@ export default function GroupManageModal({ isOpen, onClose, onGroupsChanged }: G
             toast.success('그룹이 삭제되었습니다.');
             fetchGroups();
             onGroupsChanged();
-        } catch {
-            toast.error('그룹 삭제에 실패했습니다.');
+        } catch (err: unknown) {
+            toast.error(getApiErrorMessage(err, '그룹 삭제에 실패했습니다.'));
         }
     };
 

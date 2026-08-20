@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { X, Pencil, Loader2 } from 'lucide-react';
-import api from '@/lib/api';
+import api, { getApiErrorMessage } from '@/lib/api';
 import { toast } from 'sonner';
 
 interface Group {
@@ -25,23 +25,22 @@ interface EditTargetModalProps {
 }
 
 export default function EditTargetModal({ isOpen, onClose, onSuccess, target, groups }: EditTargetModalProps) {
-    const [form, setForm] = useState({ name: '', githubId: '', solvedId: '', groupId: '' as string });
+    const [form, setForm] = useState({
+        name: target.name || '',
+        githubId: target.githubId || '',
+        solvedId: target.solvedId || '',
+        groupId: target.groupId ? String(target.groupId) : '',
+    });
     const [saving, setSaving] = useState(false);
     const backdropRef = useRef<HTMLDivElement>(null);
     const nameInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
         if (isOpen) {
-            setForm({
-                name: target.name || '',
-                githubId: target.githubId || '',
-                solvedId: target.solvedId || '',
-                groupId: target.groupId ? String(target.groupId) : '',
-            });
-            // 모달 열릴 때 이름 필드에 포커스
-            setTimeout(() => nameInputRef.current?.focus(), 100);
+            const focusTimer = window.setTimeout(() => nameInputRef.current?.focus(), 100);
+            return () => window.clearTimeout(focusTimer);
         }
-    }, [isOpen, target]);
+    }, [isOpen]);
 
     // ESC 키로 닫기
     useEffect(() => {
@@ -71,8 +70,8 @@ export default function EditTargetModal({ isOpen, onClose, onSuccess, target, gr
             toast.success('대상 정보가 수정되었습니다.');
             onSuccess();
             onClose();
-        } catch (err: any) {
-            toast.error(err.response?.data?.message || '수정에 실패했습니다.');
+        } catch (err: unknown) {
+            toast.error(getApiErrorMessage(err, '수정에 실패했습니다.'));
         } finally {
             setSaving(false);
         }
@@ -115,6 +114,7 @@ export default function EditTargetModal({ isOpen, onClose, onSuccess, target, gr
                             ref={nameInputRef}
                             type="text"
                             required
+                            maxLength={100}
                             value={form.name}
                             onChange={(e) => setForm({ ...form, name: e.target.value })}
                             className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all placeholder:text-gray-400"
@@ -148,6 +148,7 @@ export default function EditTargetModal({ isOpen, onClose, onSuccess, target, gr
                             </label>
                             <input
                                 type="text"
+                                maxLength={39}
                                 value={form.githubId}
                                 onChange={(e) => setForm({ ...form, githubId: e.target.value })}
                                 className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all placeholder:text-gray-400"
@@ -160,6 +161,7 @@ export default function EditTargetModal({ isOpen, onClose, onSuccess, target, gr
                             </label>
                             <input
                                 type="text"
+                                maxLength={50}
                                 value={form.solvedId}
                                 onChange={(e) => setForm({ ...form, solvedId: e.target.value.trim() })}
                                 className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-4 text-gray-900 focus:ring-2 focus:ring-green-200 focus:border-green-500 outline-none transition-all placeholder:text-gray-400"

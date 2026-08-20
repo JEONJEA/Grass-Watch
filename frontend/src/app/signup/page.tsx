@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Leaf, Mail, Lock, Loader2, UserPlus } from 'lucide-react';
-import api from '@/lib/api';
+import { Mail, Lock, Loader2, UserPlus } from 'lucide-react';
+import api, { getApiErrorMessage } from '@/lib/api';
 import { toast } from 'sonner';
 
 export default function SignupPage() {
@@ -29,8 +29,8 @@ export default function SignupPage() {
             await api.post('/auth/signup', { email, password });
             toast.success('Account created successfully! Please log in.');
             router.push('/login');
-        } catch (err: any) {
-            setError(err.response?.data?.message || 'Signup failed. Please try again.');
+        } catch (err: unknown) {
+            setError(getApiErrorMessage(err, 'Signup failed. Please try again.'));
         } finally {
             setLoading(false);
         }
@@ -75,6 +75,7 @@ export default function SignupPage() {
                                 <input
                                     type="email"
                                     required
+                                    maxLength={254}
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     className="w-full pl-11 pr-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-green-200 text-gray-900 placeholder:text-gray-400 font-medium"
@@ -92,6 +93,8 @@ export default function SignupPage() {
                                 <input
                                     type="password"
                                     required
+                                    minLength={12}
+                                    maxLength={64}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     className="w-full pl-11 pr-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-green-200 text-gray-900 placeholder:text-gray-400 font-medium"
@@ -109,6 +112,8 @@ export default function SignupPage() {
                                 <input
                                     type="password"
                                     required
+                                    minLength={12}
+                                    maxLength={64}
                                     value={confirmPassword}
                                     onChange={(e) => setConfirmPassword(e.target.value)}
                                     className="w-full pl-11 pr-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-green-200 text-gray-900 placeholder:text-gray-400 font-medium"
