@@ -23,14 +23,18 @@ public class OAuth2ClientRegistrationConfig {
             @Value("${GOOGLE_CLIENT_ID:}") String googleClientId,
             @Value("${GOOGLE_CLIENT_SECRET:}") String googleClientSecret,
             @Value("${KAKAO_CLIENT_ID:}") String kakaoClientId,
-            @Value("${KAKAO_CLIENT_SECRET:}") String kakaoClientSecret) {
+            @Value("${KAKAO_CLIENT_SECRET:}") String kakaoClientSecret,
+            @Value("${app.frontend-url:http://localhost:3000}") String frontendUrl) {
         Map<String, ClientRegistration> registrations = new LinkedHashMap<>();
+        String redirectUri = frontendUrl.replaceAll("/$", "")
+                + "/login/oauth2/code/{registrationId}";
 
         if (StringUtils.hasText(githubClientId) && StringUtils.hasText(githubClientSecret)) {
             registrations.put("github", CommonOAuth2Provider.GITHUB.getBuilder("github")
                     .clientId(githubClientId)
                     .clientSecret(githubClientSecret)
                     .scope("read:user", "user:email")
+                    .redirectUri(redirectUri)
                     .build());
         }
 
@@ -39,6 +43,7 @@ public class OAuth2ClientRegistrationConfig {
                     .clientId(googleClientId)
                     .clientSecret(googleClientSecret)
                     .scope("openid", "profile", "email")
+                    .redirectUri(redirectUri)
                     .build());
         }
 
@@ -46,7 +51,7 @@ public class OAuth2ClientRegistrationConfig {
             ClientRegistration.Builder kakao = ClientRegistration.withRegistrationId("kakao")
                     .clientId(kakaoClientId)
                     .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                    .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                    .redirectUri(redirectUri)
                     .scope("account_email", "profile_nickname", "profile_image")
                     .authorizationUri("https://kauth.kakao.com/oauth/authorize")
                     .tokenUri("https://kauth.kakao.com/oauth/token")
