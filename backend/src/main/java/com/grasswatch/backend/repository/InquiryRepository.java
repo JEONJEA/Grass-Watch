@@ -2,6 +2,7 @@ package com.grasswatch.backend.repository;
 
 import com.grasswatch.backend.domain.Inquiry;
 import com.grasswatch.backend.domain.User;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +18,7 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 
     Optional<Inquiry> findByIdAndUser(Long id, User user);
 
+    @EntityGraph(attributePaths = {"user", "answeredBy"})
     List<Inquiry> findAllByOrderByCreatedAtDesc();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
