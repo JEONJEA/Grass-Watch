@@ -41,4 +41,21 @@ class RequestValidationTest {
 
         assertFalse(validator.validate(request).isEmpty());
     }
+
+    @Test
+    void rejectsBlankInquiryFields() {
+        InquiryDto.CreateRequest request = new InquiryDto.CreateRequest();
+        request.setTitle(" ");
+        request.setContent(" ");
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void rejectsBlankInquiryMessage() {
+        InquiryMessageDto.CreateRequest request = new InquiryMessageDto.CreateRequest();
+        request.setContent(" ");
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
 }

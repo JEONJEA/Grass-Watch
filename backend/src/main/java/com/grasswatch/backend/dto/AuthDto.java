@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import lombok.*;
 
 import java.util.List;
+
 public class AuthDto {
 
     @Getter
@@ -63,5 +64,15 @@ public class AuthDto {
         private Long userId;
         private String email;
         private String loginType;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public static class MeResponse {
+        private Long userId;
+        private String email;
+        private String loginType;
+        private List<String> authorities;
+        private boolean admin;
     }
 }
