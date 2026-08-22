@@ -79,6 +79,33 @@ http://localhost:8080/login/oauth2/code/kakao
 
 일반 로그인 계정과 각 소셜 계정은 이메일이 같아도 서로 합쳐지지 않습니다. 계정 식별은 일반 로그인은 이메일, 소셜 로그인은 provider별 사용자 ID를 사용합니다.
 
+## 관리자 계정 지정
+
+관리자도 일반 사용자와 동일하게 회원가입하고 로그인합니다. 운영자가 해당 사용자의 `user_id`에 `ROLE_ADMIN` 권한을 직접 추가하면 다음 요청부터 관리자 메뉴와 문의 관리 화면에 접근할 수 있습니다.
+
+먼저 계정 ID를 확인합니다.
+
+```sql
+SELECT id, email, login_type, provider_user_id
+FROM users;
+```
+
+확인한 ID로 관리자 권한을 추가합니다. 아래 `123`을 실제 사용자 ID로 바꿉니다.
+
+```sql
+INSERT INTO user_authorities (user_id, authority)
+SELECT 123, 'ROLE_ADMIN'
+FROM DUAL
+WHERE EXISTS (SELECT 1 FROM users WHERE id = 123)
+  AND NOT EXISTS (
+      SELECT 1
+      FROM user_authorities
+      WHERE user_id = 123 AND authority = 'ROLE_ADMIN'
+  );
+```
+
+권한을 추가하거나 해제하면 백엔드가 DB의 현재 권한을 확인해 다음 요청부터 반영합니다. 관리자 권한은 백엔드 API에서도 검사되며, 일반 사용자가 관리자 URL을 직접 입력해도 접근할 수 없습니다.
+
 백엔드만 로컬에서 실행할 때는 PowerShell에서 아래 스크립트를 사용합니다. 이 스크립트가 루트 `.env`를 읽어 DB·JWT·OAuth 환경변수를 현재 프로세스에 주입합니다.
 
 ```powershell

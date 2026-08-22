@@ -1,6 +1,6 @@
 "use client";
 
-import { Github, Code2, Trash2, ExternalLink, Pencil } from 'lucide-react';
+import { Github, Code2, Trash2, ExternalLink, Pencil, Info } from 'lucide-react';
 import Link from 'next/link';
 
 interface MonitorCardProps {
@@ -74,11 +74,35 @@ export default function MonitorCard({ id, name, githubId, solvedId, planted, git
                 <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3">
                     <div className="flex items-center space-x-3">
                         {githubId && (
-                            <div className="flex items-center space-x-1.5">
+                            <div
+                                className="group/github-activity relative flex items-center space-x-1.5"
+                                tabIndex={0}
+                                aria-label="GitHub 활동 상태"
+                                aria-describedby={`github-activity-help-${id}`}
+                            >
                                 <div className={`h-2 w-2 rounded-full ${githubStatus === 'UNKNOWN' ? 'bg-amber-400' : githubPlanted ? 'bg-green-500 animate-pulse' : 'bg-gray-200'}`} />
                                 <span className={`text-xs font-semibold ${githubStatus === 'UNKNOWN' ? 'text-amber-600' : githubPlanted ? 'text-green-600' : 'text-gray-400'}`}>
                                     {githubStatus === 'UNKNOWN' ? 'GitHub unavailable' : 'GitHub'}
                                 </span>
+                                <span
+                                    className="inline-flex cursor-help rounded-full text-gray-400 outline-none hover:text-green-600 focus:text-green-600"
+                                    aria-hidden="true"
+                                >
+                                    <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                                </span>
+                                <div
+                                    id={`github-activity-help-${id}`}
+                                    role="tooltip"
+                                    className="pointer-events-none absolute left-0 bottom-full z-20 mb-3 w-72 rounded-xl border border-green-100 bg-white p-3.5 text-left shadow-xl opacity-0 transition-opacity group-hover/github-activity:opacity-100 group-focus/github-activity:opacity-100"
+                                >
+                                    <p className="mb-1.5 text-xs font-bold text-gray-900">GitHub 활동 표시 기준</p>
+                                    <p className="text-[11px] leading-5 text-gray-600">
+                                        public 저장소의 push, 저장소·브랜치·태그 생성, PR, PR 리뷰, 이슈 활동을 표시합니다.
+                                    </p>
+                                    <p className="mt-2 border-t border-gray-100 pt-2 text-[11px] leading-5 text-amber-700">
+                                        private 저장소의 push는 포함되지 않으며, GitHub 잔디와 결과가 다를 수 있습니다.
+                                    </p>
+                                </div>
                             </div>
                         )}
                         {solvedId && (
@@ -92,19 +116,21 @@ export default function MonitorCard({ id, name, githubId, solvedId, planted, git
                     </div>
 
                     <div>
-                        {githubStatus === 'UNKNOWN' || solvedStatus === 'UNKNOWN' ? (
-                            <span className="text-xs font-medium text-amber-600">
-                                Status partial
+                        <div className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
+                            githubStatus === 'UNKNOWN' || solvedStatus === 'UNKNOWN'
+                                ? 'text-amber-600 bg-amber-50'
+                                : planted
+                                    ? 'text-green-700 bg-green-50'
+                                    : 'text-gray-400 bg-gray-50'
+                        }`}>
+                            <span>
+                                {githubStatus === 'UNKNOWN' || solvedStatus === 'UNKNOWN'
+                                    ? 'Status partial'
+                                    : planted
+                                        ? 'Active Today'
+                                        : 'No Activity'}
                             </span>
-                        ) : planted ? (
-                            <span className="text-xs font-bold text-green-700 bg-green-50 px-2.5 py-1 rounded-full">
-                                Active Today
-                            </span>
-                        ) : (
-                            <span className="text-xs font-medium text-gray-400">
-                                No Activity
-                            </span>
-                        )}
+                        </div>
                     </div>
                 </div>
             </div>
