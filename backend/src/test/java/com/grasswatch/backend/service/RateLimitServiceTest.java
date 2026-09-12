@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class RateLimitServiceTest {
@@ -37,5 +38,13 @@ class RateLimitServiceTest {
         RateLimitService service = new RateLimitService(redisTemplate);
 
         assertDoesNotThrow(() -> service.check("login", "127.0.0.1", 10, Duration.ofMinutes(1)));
+    }
+
+    @Test
+    void skipsRateLimitChecksWhenDisabledForLoadTesting() {
+        RateLimitService service = new RateLimitService(redisTemplate, false);
+
+        assertDoesNotThrow(() -> service.check("target-list", "user-1", 60, Duration.ofMinutes(1)));
+        verifyNoInteractions(redisTemplate);
     }
 }

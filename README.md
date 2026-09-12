@@ -136,6 +136,19 @@ docker compose -f docker-compose.test.yml up -d --build --wait
 - MySQL: `localhost:3310`
 - Redis: `localhost:6381` (비밀번호 필요)
 
+## k6 부하 테스트
+
+`k6-test.js`는 기본적으로 최대 50 VU를 사용하며, `K6_PROFILE=spike200`으로 최대 200 VU 테스트를 실행할 수 있습니다. 테스트 Compose에서는 부하 측정을 방해하는 사용자별 rate limit을 비활성화합니다.
+
+여러 테스트 계정의 토큰을 VU에 분배하려면 `K6_ACCOUNTS`에 JSON 배열을 전달합니다. 계정별로 로그인해 발급받은 토큰을 VU 번호에 따라 순환 배정하며, 기존 `K6_EMAIL`·`K6_PASSWORD` 방식도 사용할 수 있습니다.
+
+```powershell
+$env:K6_BASE_URL = "http://localhost:8081"
+$env:K6_PROFILE = "spike200"
+$env:K6_ACCOUNTS = '[{"email":"load1@test.com","password":"비밀번호1"},{"email":"load2@test.com","password":"비밀번호2"}]'
+k6 run .\k6-test.js
+```
+
 ## 운영 배포 준비
 
 1. 도메인의 A/AAAA 레코드를 서버로 연결하고 80/TCP, 443/TCP, 443/UDP를 허용합니다.

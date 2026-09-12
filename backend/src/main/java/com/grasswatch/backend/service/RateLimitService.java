@@ -2,6 +2,8 @@ package com.grasswatch.backend.service;
 
 import com.grasswatch.backend.exception.RateLimitExceededException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
@@ -26,12 +28,24 @@ public class RateLimitService {
             """, Long.class);
 
     private final StringRedisTemplate redisTemplate;
+    private final boolean enabled;
+
+    @Autowired
+    public RateLimitService(StringRedisTemplate redisTemplate,
+                            @Value("${app.rate-limit.enabled:true}") boolean enabled) {
+        this.redisTemplate = redisTemplate;
+        this.enabled = enabled;
+    }
 
     public RateLimitService(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
+        this(redisTemplate, true);
     }
 
     public void check(String scope, String identity, int limit, Duration window) {
+        if (!enabled) {
+            return;
+        }
+
         String key = "rate_limit:" + scope + ":" + hash(identity);
         try {
             Long count = redisTemplate.execute(

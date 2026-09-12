@@ -28,6 +28,7 @@ import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -69,6 +70,13 @@ class GrassWatchApplicationTests {
 
     @Test
     void contextLoads() {
+    }
+
+    @Test
+    void keepAliveIsAccessibleWithoutAuthentication() throws Exception {
+        mockMvc.perform(get("/keep-alive"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("OK"));
     }
 
     @Test

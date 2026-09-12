@@ -1,9 +1,8 @@
 import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
+import { parseAccounts, selectToken } from './k6-accounts.js';
 
 const baseUrl = __ENV.K6_BASE_URL || 'http://localhost:8081';
-const email = __ENV.K6_EMAIL;
-const password = __ENV.K6_PASSWORD;
 const profileName = __ENV.K6_PROFILE || 'load';
 
 const profiles = {
@@ -24,6 +23,14 @@ const profiles = {
             { duration: '15s', target: 0 },
         ],
     },
+    spike200: {
+        stages: [
+            { duration: '15s', target: 20 },
+            { duration: '15s', target: 200 },
+            { duration: '60s', target: 200 },
+            { duration: '15s', target: 0 },
+        ],
+    },
 };
 
 export const options = {
@@ -36,33 +43,34 @@ export const options = {
 };
 
 export function setup() {
-    if (!email || !password) {
-        fail('K6_EMAIL and K6_PASSWORD must be provided');
-    }
+    const accounts = parseAccounts(__ENV.K6_ACCOUNTS, __ENV.K6_EMAIL, __ENV.K6_PASSWORD);
+    const tokens = accounts.map((account, index) => {
+        const response = http.post(
+            `${baseUrl}/api/auth/login`,
+            JSON.stringify({ email: account.email, password: account.password }),
+            { headers: { 'Content-Type': 'application/json' } },
+        );
 
-    const response = http.post(
-        `${baseUrl}/api/auth/login`,
-        JSON.stringify({ email, password }),
-        { headers: { 'Content-Type': 'application/json' } },
-    );
+        const loginOk = check(response, {
+            [`login ${index + 1} status is 200`]: (r) => r.status === 200,
+            [`login ${index + 1} token exists`]: (r) => Boolean(r.json('token')),
+        });
 
-    const loginOk = check(response, {
-        'login status is 200': (r) => r.status === 200,
-        'login token exists': (r) => Boolean(r.json('token')),
+        if (!loginOk) {
+            fail(`Login failed for account ${index + 1} with status ${response.status}`);
+        }
+
+        return response.json('token');
     });
 
-    if (!loginOk) {
-        fail(`Login failed with status ${response.status}`);
-    }
-
-    return { token: response.json('token') };
+    return { tokens };
 }
 
 export default function (data) {
     const response = http.get(`${baseUrl}/api/targets`, {
         headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${data.token}`,
+            Authorization: `Bearer ${selectToken(data.tokens, __VU)}`,
         },
         tags: { endpoint: 'targets' },
     });

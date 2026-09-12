@@ -20,6 +20,8 @@ Thumbs.db
 # =================================================================
 # 2. Backend (Java / Gradle)
 # =================================================================
+/.gradle-cache/
+/tmp/
 /backend/.gradle/
 /backend/.gradle-user/
 /backend/build/

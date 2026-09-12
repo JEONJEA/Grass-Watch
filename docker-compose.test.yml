@@ -9,7 +9,7 @@ services:
     ports:
       - "127.0.0.1:3310:3306"
     volumes:
-      - ./mysql-test-data:/var/lib/mysql
+      - ./${MYSQL_TEST_DATA_DIR:-mysql-test-data}:/var/lib/mysql
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=$${MYSQL_PASSWORD} mysql -h localhost -u$${MYSQL_USER} $${MYSQL_DATABASE} --silent --execute 'SELECT 1'"]
       interval: 5s
@@ -47,6 +47,7 @@ services:
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET environment variable is required}
+      RATE_LIMIT_ENABLED: "false"
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://localhost:8080/actuator/health/readiness >/dev/null"]
       interval: 10s
